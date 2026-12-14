@@ -1,4 +1,7 @@
-SVN Notifier 3.1.0.9
+SVN Notifier 3.1.0.10
+
+- Revisionsgebundene Externals bleiben auch mit SVN 1.8 prüfbar. Die Prüfung verwendet keine von diesem Client nicht unterstützte Revisionsoption bei `svn status`. Inhalte und Repository-Eigenschaften werden getrennt mit der External-Vorgabe verglichen; lokale Änderungen bleiben sichtbar.
+- Bei SVN 1.8 und älteren eingestellten Kommandozeilenclients erscheint ein Hinweis mit Version und Pfad. Es gibt keine feste Versionsempfehlung, keine Funktionssperre und keinen Repository-Fehler. Eine zusätzlich installierte TortoiseSVN-Version ändert den eingestellten SVN-Pfad nicht automatisch.
 
 - Hauptprojekte und ihre eingebundenen Externals können gleichzeitig überwacht werden, auch mit eingeschaltetem Auto-Update für beide Einträge. Gegenseitige Updates zwischen der festgelegten External-Revision und dem neuesten Stand werden verhindert.
 - Ein separat eingetragener External-Pfad beachtet die lokal in `svn:externals` festgelegte Revision bei Statusprüfung, Änderungsprotokoll sowie stillen und manuellen Updates. Das gilt auch für Unterordner, Dateien und Datei-Externals.

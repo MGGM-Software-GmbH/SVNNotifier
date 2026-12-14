@@ -2,7 +2,7 @@
 
 ## Auftrag und Voraussetzungen
 
-Die beauftragte Korrektur für gleichzeitig überwachte Hauptprojekte und Externals ist als [3.1.0.9](https://github.com/MGGM-Software-GmbH/SVNNotifier/releases/tag/v3.1.0.9) veröffentlicht. Der Tag zeigt auf `e6f36cba3a6831366d4dbd018edee745bce002a2` auf `master`. Die lokalen SVN-Regressionen, die Hauptbranch- und Tag-Produktprüfungen sowie die öffentlichen Paketprüfungen bestehen für x64 und x86. Erzeugte lokale Build-, Test- und Paketdateien sind entfernt; kompakte Nachweise stehen im [Umsetzungsstand](03-umsetzungsstand.md#veröffentlichung-3109). Der geprüfte Windows-Git-Zugriff steht im [PRP](PRP.md#geprüfter-git-push-aus-wsl), ohne Zugangsdaten.
+Beauftragt sind die Kompatibilitätskorrektur für ältere SVN-Clients, ein Hinweis bei sehr alten eingestellten Clients und die Veröffentlichung als 3.1.0.10. Die tatsächlichen Prüf- und Veröffentlichungsergebnisse stehen im [Umsetzungsstand](03-umsetzungsstand.md#veröffentlichung-31010). Der geprüfte Windows-Git-Zugriff steht im [PRP](PRP.md#geprüfter-git-push-aus-wsl), ohne Zugangsdaten.
 
 Maßgeblich sind [Funktionsparität](01-funktionsparitaet.md), [Validierung](02-validierung.md), [Nachweise](03-umsetzungsstand.md) und [Fehlerdiagnose](../../Fehlerdiagnose.md). Die tatsächlichen Ergebnisse sind im Umsetzungsstand erfasst. Bestehende offene Nachweise für Banner, Tray, Meldungsklick, Drag-and-drop, Datei-/Ordnerauswahl, DPI, Kontrast und einen Rechner ohne separat installierte Laufzeiten bleiben ausdrücklich benannt; die Veröffentlichung ersetzt diese Prüfungen nicht.
 
@@ -42,14 +42,14 @@ Die Produktprüfungen laufen über `Invoke-CiStandardUser.ps1` und `Test-Windows
 
 ## Release
 
-1. Die vorgesehene Version ist 3.1.0.9; der Veröffentlichungsauftrag liegt vor. `Version`, `AssemblyVersion`, `FileVersion` und `InformationalVersion` in `SVN_Notifier/SVN_Notifier.csproj` müssen identisch sein. Vor Veröffentlichung prüfen, dass der Tag frei und die Version höher als die letzte stabile Veröffentlichung ist.
+1. Die vorgesehene Version ist 3.1.0.10; der Veröffentlichungsauftrag liegt vor. `Version`, `AssemblyVersion`, `FileVersion` und `InformationalVersion` in `SVN_Notifier/SVN_Notifier.csproj` müssen identisch sein. Vor Veröffentlichung prüfen, dass der Tag frei und die Version höher als die letzte stabile Veröffentlichung ist.
 2. README und `.github/RELEASE_NOTES.md` auf die gewählte Veröffentlichung ausrichten. Den Entwicklungsstatus erst nach den zugehörigen Nachweisen ersetzen. Windows 10 1809+, normalen Start ohne Administratorrechte, native Meldungen, den standardmäßig eingeschalteten Benachrichtigungsschalter und Windows-gesteuerte Banneranzeigedauer nennen. Portablen Ordnerwechsel und ungültige alte Meldungen erläutern.
 3. Genau den vorgesehenen Hauptbranch-Commit bauen und prüfen. Pakete, Architektur, EXE-Version und SHA-256 kontrollieren. ZIP-Dateien enthalten weiterhin EXE, README und Lizenz; keine Benutzer-INI-Dateien einpacken.
 4. Der Veröffentlichungsauftrag liegt vor. Nach den erforderlichen Prüfungen den Tag auf den nachgewiesenen Hauptbranch-Commit setzen und pushen, in einer geprüften Windows-Git-Arbeitskopie mit ausgechecktem Hauptbranch:
 
 ```powershell
-git tag v3.1.0.9
-git push mggm refs/tags/v3.1.0.9
+git tag v3.1.0.10
+git push mggm refs/tags/v3.1.0.10
 ```
 
 Vor diesen Befehlen prüfen, dass `HEAD` genau der freigegebene Hauptbranch-Commit ist und der Tag nicht existiert. Vorhandene Tags nicht verschieben. Tag und zugehörigen Workflow nach dem Push auf GitHub kontrollieren.
@@ -60,11 +60,11 @@ Der aktuelle Workflow reagiert auf `v*`-Tags und prüft zusätzlich, dass der Ta
 
 Benutzerentscheidung: Falls GitHub Actions trotz Ursachenprüfung und Korrekturen nicht nutzbar ist, kann die Veröffentlichung mit lokal gebauten und geprüften Paketen erfolgen. GitHub Actions bleibt der vorgesehene Weg. Der lokale Veröffentlichungsweg ist vorgemerkt und noch nicht ausgeführt.
 
-1. Den vorgesehenen integrierten `master`-Commit mit allen vier Versionsfeldern auf 3.1.0.9 unter Windows für x64 und x86 bauen. Die vorhandenen Build- und Prüfscripte verwenden und neue Artefaktordner anlegen.
+1. Den vorgesehenen integrierten `master`-Commit mit allen vier Versionsfeldern auf 3.1.0.10 unter Windows für x64 und x86 bauen. Die vorhandenen Build- und Prüfscripte verwenden und neue Artefaktordner anlegen.
 2. Die erforderlichen Paketstart-, Startmodus-, GUI-, SVN-, Updater- und WinForms-Übergangsprüfungen lokal ausführen. Offene Shell-, Sicht- und Systemprüfungen bleiben erforderlich. Einen Fehler der Anwendung oder einen fehlenden Funktionsnachweis nicht durch den Wechsel des Buildorts umgehen. Unsichtbare Tests und das Beenden eigener Testinstanzen beibehalten; sichtbare Desktopläufe benötigen eine konkrete Freigabe.
 3. Die geprüften ZIP-Pakete für beide Architekturen samt README, Lizenz und gemeinsamer `SHA256SUMS.txt` bereitstellen. EXE-Version, Architektur, Paketinhalt und SHA-256 prüfen. Die bisherigen Paketnamen und das vom Programmupdater erwartete Prüfsummenformat erhalten; keine Benutzerkonfiguration oder Zugangsdaten veröffentlichen.
 4. Vor dem Tag-Push die konkurrierende automatische Actions-Veröffentlichung gezielt ausschließen und die gewählte Workflow-Anpassung dokumentieren. Der bestehende `v*`-Auslöser darf nicht parallel dieselbe Release-Version veröffentlichen.
-5. Nach Benutzerfreigabe den freien Tag `v3.1.0.9` auf genau den geprüften Hauptbranch-Commit setzen und pushen. Über die GitHub-Oberfläche oder einen dafür autorisierten Zugriff einen Release-Entwurf erstellen, beide ZIP-Dateien und `SHA256SUMS.txt` hochladen und nach Paketprüfung als stabiles neuestes Release veröffentlichen. Keine vorhandenen Tags verschieben oder Release-Dateien ungeprüft ersetzen.
+5. Nach Benutzerfreigabe den freien Tag `v3.1.0.10` auf genau den geprüften Hauptbranch-Commit setzen und pushen. Über die GitHub-Oberfläche oder einen dafür autorisierten Zugriff einen Release-Entwurf erstellen, beide ZIP-Dateien und `SHA256SUMS.txt` hochladen und nach Paketprüfung als stabiles neuestes Release veröffentlichen. Keine vorhandenen Tags verschieben oder Release-Dateien ungeprüft ersetzen.
 6. Release-Version, Tag-Zuordnung, Download-Dateien und Prüfsummen nach Veröffentlichung prüfen und die tatsächlichen Nachweise im Umsetzungsstand erfassen. Der vorhandene Programmupdater verwendet weiterhin das stabile GitHub-Release mit unveränderten Paketnamen und Prüfsummenregeln.
 
 ## Update von WinForms und Rückkehr

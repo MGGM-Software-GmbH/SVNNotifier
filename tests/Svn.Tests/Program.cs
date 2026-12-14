@@ -145,6 +145,16 @@ internal static class Program
             Directory.CreateDirectory(Path.Combine(root, "second"));
             Config.Init(Path.Combine(output, "fixture.ini"));
             Config.SVNpath = Config.TortoiseSVNpath = executable;
+            if (args.Contains("--working-copy-status"))
+            {
+                Config.SVNpath = args[Array.IndexOf(args, "--svn-directory") + 1] + Path.DirectorySeparatorChar + "svn.exe";
+                var pfad = args[Array.IndexOf(args, "--working-copy-status") + 1];
+                var fehler = new List<string>();
+                SvnTools.ErrorAdded += (ziel, meldung) => fehler.Add(meldung);
+                var status = SvnTools.GetSvnFolderStatus(new SvnItem(pfad, PathType.Directory));
+                Console.WriteLine($"Arbeitskopiestatus: {status}; Fehler: {string.Join("; ", fehler)}");
+                return status is null or SvnStatus.Error || fehler.Count > 0 ? 1 : 0;
+            }
             if (args.Contains("--external-preparation-only"))
             {
                 await ExternalTests.PruefeVorbereitungAsync(output, Assert);

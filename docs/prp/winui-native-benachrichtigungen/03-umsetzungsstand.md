@@ -1,5 +1,13 @@
 # Umsetzungsstand und Nachweise
 
+## Veröffentlichung 3.1.0.10
+
+Beauftragt sind die Kompatibilitätskorrektur für ältere SVN-Clients, ein Hinweis bei sehr alten eingestellten Clients und die Veröffentlichung als 3.1.0.10. Die laufende Benutzerinstallation verwendete trotz installiertem TortoiseSVN 1.15 den separat konfigurierten SVN-Client 1.8.15. Dessen Aufruf mit `status -r 1348` scheitert nachweislich an der nicht unterstützten Option. Mit dem umgestellten Client 1.15 bestätigt der Benutzer beide Einträge als grün.
+
+Die reguläre Korrektur trennt den lokalen Status vom Inhalts- und Eigenschaftsvergleich gegen die External-Vorgabe. Die Gegenprobe mit unverändertem Produktcode liefert für das echte External einen Fehler; mit Korrektur melden Admotion3 und External mit SVN 1.8.15 jeweils `UpToDate` ohne Fehler. Die External-Gruppe besteht auf x64 mit SVN 1.8.15 und 1.15.0 jeweils 100 Prüfungen einschließlich Dispatcher-Prüfungen. Eine zusätzliche Gegenprobe erkennt falsche Eigenschaftsunterschiede im zusammengefassten BASE-Vergleich; Inhalts- und Eigenschaftsvergleiche werden deshalb getrennt ausgeführt. x86-, GUI-, Hauptbranch-, Tag- und öffentliche Downloadprüfungen stehen noch aus.
+
+SVN 1.8 und ältere Clients erhalten beim Start und nach gespeicherten Einstellungen einen Hinweis mit tatsächlich konfiguriertem EXE-Pfad und Version. Er enthält keine feste Zielversion, erzeugt keinen Repository-Fehler und sperrt keine Funktion. Der Hinweis wird nicht bei jeder Statusprüfung wiederholt. Neuere Versionen erhalten diesen Altershinweis nicht.
+
 ## Veröffentlichung 3.1.0.9
 
 Die allgemeine Korrektur für gleichzeitig überwachte Hauptprojekte und Externals ist als [3.1.0.9](https://github.com/MGGM-Software-GmbH/SVNNotifier/releases/tag/v3.1.0.9) veröffentlicht. Der Tag `v3.1.0.9` zeigt auf den Hauptbranch-Commit `e6f36cba3a6831366d4dbd018edee745bce002a2`. Sowohl der [Hauptbranch-Lauf](https://github.com/MGGM-Software-GmbH/SVNNotifier/actions/runs/49258488880) als auch der [Veröffentlichungslauf](https://github.com/MGGM-Software-GmbH/SVNNotifier/actions/runs/49262805265) bestehen die Windows-Prüfungen für x64 und x86. Der Release-Job ist erfolgreich; GitHub bietet 3.1.0.9 als neuestes stabiles Release an. Die ohne Anmeldung heruntergeladenen öffentlichen Pakete bestehen SHA-256-, Inhalts-, Architektur- und Versionsprüfung. Beide enthalten ausschließlich EXE, README und Lizenz; Datei- und Produktversion sind 3.1.0.9.

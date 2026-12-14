@@ -254,7 +254,6 @@ namespace CHD.SVN_Notifier
             var vorgabe = GetExternalRevision(folder, cancellation);
             if (!vorgabe.Success) return vorgabe.Deferred ? null : SvnStatus.Error;
             var argumente = new[] { "status", "-u", "--non-interactive", "--xml" };
-            if (vorgabe.Revision is not null) argumente = argumente.Concat(new[] { "-r", vorgabe.Revision }).ToArray();
             var completion = runner.TryStart(folder.Path, "status", Config.SVNpath,
                 argumente.Concat(new[] { "--", target }).ToArray(), true, Config.SvnCommandTimeout, cancellation,
                 onRejected: reason => rejection = reason);
@@ -277,6 +276,37 @@ namespace CHD.SVN_Notifier
                 var dokument = XDocument.Parse(result.Output);
                 bool externalGeaendert = false;
                 bool externalUpdate = false;
+                if (vorgabe.Revision is not null)
+                {
+                    // SVN 1.8 unterstützt keine Revisionsangabe bei status. Der BASE-Vergleich berücksichtigt
+                    // die installierten Revisionen, ohne lokale Änderungen mit eingehenden Änderungen zu verwechseln.
+                    var vergleich = runner.TryStart(folder.Path, "external-diff", Config.SVNpath,
+                        new[] { "diff", "--summarize", "--xml", "--ignore-properties", "--notice-ancestry", "-r", "BASE:" + vorgabe.Revision, "--non-interactive", "--", target },
+                        true, Config.SvnCommandTimeout, cancellation);
+                    if (vergleich is null) { folder.DeferOperation(); return null; }
+                    var differenz = vergleich.GetAwaiter().GetResult();
+                    if (cancellation.IsCancellationRequested) return null;
+                    if (!differenz.Success) { ReportFailure(folder, differenz); return SvnStatus.Error; }
+                    var vergleichXml = XDocument.Parse(differenz.Output);
+                    if (vergleichXml.Root?.Name != "diff" || vergleichXml.Root.Element("paths") is null)
+                        throw new FormatException("Ungültiger External-Revisionsvergleich.");
+                    externalUpdate = vergleichXml.Root.Element("paths")!.Elements("path").Any();
+                    if (!externalUpdate)
+                    {
+                        // Der zusammengefasste BASE-Vergleich kann auch ohne Eigenschaftsdifferenz props=modified liefern.
+                        // Deshalb werden Eigenschaften getrennt verglichen; lokale Änderungen gehören nicht zum BASE-Stand.
+                        var eigenschaften = runner.TryStart(folder.Path, "external-property-diff", Config.SVNpath,
+                            new[] { "diff", "--properties-only", "-r", "BASE:" + vorgabe.Revision, "--non-interactive", "--", target },
+                            true, Config.SvnCommandTimeout, cancellation);
+                        if (eigenschaften is null) { folder.DeferOperation(); return null; }
+                        var eigenschaftsDifferenz = eigenschaften.GetAwaiter().GetResult();
+                        if (cancellation.IsCancellationRequested) return null;
+                        if (!eigenschaftsDifferenz.Success) { ReportFailure(folder, eigenschaftsDifferenz); return SvnStatus.Error; }
+                        externalUpdate = !string.IsNullOrWhiteSpace(eigenschaftsDifferenz.Output);
+                    }
+                    // Die HEAD-Vergleiche der Statusausgabe gelten nicht für das revisionsgebundene External.
+                    dokument.Descendants("repos-status").Remove();
+                }
                 foreach (var external in ExtractExternalChecks(dokument, folder))
                 {
                     // SVN vergleicht Externals in der Gesamtausgabe nicht bei jeder Revisionsschreibweise mit ihrer Vorgabe.

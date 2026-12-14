@@ -83,6 +83,7 @@ public sealed partial class MainWindow : Window
         if (!shellIntegration) return;
         if (!Config.IsSettingsOK()) await ShowSettingsAsync();
         if (!Config.IsSettingsOK()) { await ExitAsync(); return; }
+        await PruefeSvnVersionAsync();
         tray = new TrayService(Handle, statusIcons);
         tray.ShowRequested += ShowWindow;
         tray.UpdateAllRequested += () => _ = RunAsync(coordinator.UpdateAllAsync);
@@ -330,7 +331,7 @@ public sealed partial class MainWindow : Window
     private async Task ShowSettingsAsync()
     {
         var view = new SettingsView(Handle);
-        await windows.ShowAsync(Loc.SF_Title, view, Loc.SF_Btn_OK, Loc.SF_Btn_Cancel, (_, args) =>
+        var ergebnis = await windows.ShowAsync(Loc.SF_Title, view, Loc.SF_Btn_OK, Loc.SF_Btn_Cancel, (_, args) =>
         {
             try { view.Apply(); }
             catch (Exception exception) { args.Cancel = true; view.ShowError(exception.Message); }
@@ -339,6 +340,20 @@ public sealed partial class MainWindow : Window
         var selected = Selected; Repositories.ItemsSource = null; Repositories.ItemsSource = items; Repositories.SelectedItem = selected;
         AppWindow.IsShownInSwitchers = Config.ShowInTaskbar;
         RefreshRepositories();
+        if (ergebnis == ContentDialogResult.Primary) await PruefeSvnVersionAsync();
+    }
+
+    private string? zuletztGemeldeteSvnWarnung;
+
+    /// <summary>Warnt beim Start und nach gespeicherten Einstellungen einmal je Client und Sprache, ohne SVN zu sperren.</summary>
+    internal async Task PruefeSvnVersionAsync()
+    {
+        string? warnung = SvnClientPruefung.LeseWarnung(Config.SVNpath, Config.Language);
+        if (warnung is null) { zuletztGemeldeteSvnWarnung = null; return; }
+        if (warnung == zuletztGemeldeteSvnWarnung) return;
+        zuletztGemeldeteSvnWarnung = warnung;
+        await windows.ShowAsync(Config.Language == 1 ? "Hinweis zu SVN" : "SVN notice",
+            new TextBlock { Text = warnung, TextWrapping = TextWrapping.Wrap }, close: Loc.ELF_Btn_Close);
     }
 
     private async Task ShowPropertiesAsync()

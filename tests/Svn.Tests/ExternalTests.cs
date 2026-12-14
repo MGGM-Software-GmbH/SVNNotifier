@@ -203,6 +203,18 @@ internal static class ExternalTests
             Pruefe(!SvnTools.TakeCompleted().Single().updateError && File.ReadAllText(dateiExternal.Path) == "Revision eins",
                 "Das Datei-External bleibt nach dem separaten Update auf der vorgegebenen Revision.");
             string geaendert = File.ReadAllText(definition).Replace("-r 1 ", "-r 3 ");
+            var eigenschaftsExternal = new SvnItem(Path.Combine(projekt, "Bibliothek fest"), PathType.Directory);
+            await BefehlAsync(svn, "propset", "test:lokal", "Wert", eigenschaftsExternal.Path);
+            Pruefe(SvnTools.GetSvnFolderStatus(eigenschaftsExternal) == SvnStatus.UpToDate_Modified,
+                "Eine lokale Eigenschaftsänderung wird nicht mit einer eingehenden Änderung verwechselt.");
+            await BefehlAsync(svn, "propdel", "test:lokal", eigenschaftsExternal.Path);
+            await BefehlAsync(svn, "propset", "svn:externals", "--", File.ReadAllText(definition).Replace("-r 1 ", "-r 2 "), projekt);
+            Pruefe(SvnTools.GetSvnFolderStatus(eigenschaftsExternal) == SvnStatus.NeedUpdate,
+                "Eine ausschließlich in Repository-Eigenschaften abweichende Vorgabe wird erkannt.");
+            Pruefe(SvnTools.BeginUpdateSilently(eigenschaftsExternal), "Das Update einer reinen Eigenschaftsänderung startet.");
+            await SvnTools.WaitForTrackedOperationsAsync();
+            Pruefe(!SvnTools.TakeCompleted().Single().updateError && SvnTools.GetSvnFolderStatus(eigenschaftsExternal) == SvnStatus.UpToDate,
+                "Die reine Eigenschaftsänderung wird übernommen und bleibt anschließend synchronisiert.");
             await BefehlAsync(svn, "propset", "svn:externals", "--", geaendert, projekt);
             var umgebunden = new SvnItem(Path.Combine(projekt, "Bibliothek fest"), PathType.Directory);
             Pruefe(SvnTools.GetSvnFolderStatus(umgebunden) == SvnStatus.NeedUpdate && SvnTools.GetRepositoryHeadRevision(umgebunden) == 3,

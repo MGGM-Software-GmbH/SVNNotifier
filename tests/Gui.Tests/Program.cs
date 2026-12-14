@@ -105,6 +105,7 @@ internal static class Program
         if (arguments.Contains("--dark")) main.RootElement.RequestedTheme = ElementTheme.Dark;
         main.Activate();
         await WaitAsync(() => main.RootElement.IsLoaded);
+        if (arguments.Contains("--svn-warning-only")) { await PruefeSvnHinweisAsync(main); await main.ExitAsync(); return; }
         if (arguments.Contains("--manual-error-only")) { await CheckManualLaunchFailuresAsync(main); await main.ExitAsync(); return; }
         if (arguments.Contains("--diagnose-checkboxes")) { await PruefeRepositorySchalterAsync(main); await main.ExitAsync(); return; }
         if (arguments.Contains("--diagnose-error-log"))
@@ -1089,6 +1090,51 @@ internal static class Program
             folders[4].Status = previousStatus;
         }
         Assert(!File.Exists(Path.Combine(target, ".svn", WorkingCopyLease.FileName)), "Dialogende gibt die Arbeitskopie frei");
+    }
+
+    /// <summary>Prüft den tatsächlichen Versionshinweis mit altem Client, Wiederholschutz und neuem Client in beiden Sprachen.</summary>
+    private static async Task PruefeSvnHinweisAsync(MainWindow main)
+    {
+        string alterClient = arguments[Array.IndexOf(arguments, "--svn-warning-client") + 1];
+        string neuerClient = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
+        var koordinator = Field<ApplicationCoordinator>(main, "coordinator");
+        var projekt = new SvnItem(Path.Combine(output, "Projekt"), PathType.Directory) { Status = SvnStatus.UpToDate };
+        var external = new SvnItem(Path.Combine(projekt.Path, "External"), PathType.Directory) { Status = SvnStatus.UpToDate };
+        koordinator.Folders.Add(projekt);
+        koordinator.Folders.Add(external);
+        foreach (int sprache in new[] { 1, 0 })
+        {
+            Config.Language = sprache;
+            Config.SVNpath = alterClient;
+            var anzeigen = main.PruefeSvnVersionAsync();
+            ContentDialog? dialog = null;
+            await WaitAsync(() =>
+            {
+                dialog = VisualTreeHelper.GetOpenPopupsForXamlRoot(main.RootElement.XamlRoot)
+                    .Where(popup => popup.Child is not null).SelectMany(popup => Descendants(popup.Child)).OfType<ContentDialog>().FirstOrDefault();
+                return dialog?.IsLoaded == true;
+            }, "Ein sehr alter Client erzeugt einen Hinweis");
+            try
+            {
+                await RenderAsync();
+                var text = (TextBlock)dialog!.Content;
+                if (arguments.Contains("--negative-svn-warning")) text.Text = text.Text.Replace(alterClient, "");
+                Assert(text.Text.Contains(alterClient) && text.Text.Contains("1.8.15") && !text.Text.Contains("1.15") &&
+                    dialog.Title is TextBlock titel && titel.Text == (sprache == 1 ? "Hinweis zu SVN" : "SVN notice"),
+                    "Der Hinweis nennt eingestellte Version und Pfad ohne feste Versionsempfehlung oder Fehlertitel");
+                Assert(Config.SVNpath == alterClient && string.IsNullOrEmpty(dialog.PrimaryButtonText), "Der Hinweis verändert den Client nicht und verlangt nur Schließen");
+                Assert(koordinator.Errors.Count == 0 && projekt.Status == SvnStatus.UpToDate && external.Status == SvnStatus.UpToDate,
+                    "Der Hinweis erzeugt keinen Fehler und verändert weder Projekt- noch External-Status");
+                await CaptureAsync(dialog, $"svn-hinweis-{sprache}");
+                CheckButtons(dialog);
+            }
+            finally { dialog!.Hide(); await anzeigen; }
+            await main.PruefeSvnVersionAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            Assert(true, "Derselbe Hinweis wird nicht erneut eingeblendet");
+            Config.SVNpath = neuerClient;
+            await main.PruefeSvnVersionAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            Assert(SvnClientPruefung.LeseWarnung(neuerClient, sprache) is null, "Eine neuere Version erzeugt keinen Hinweis");
+        }
     }
 
     private static async Task WithDialogAsync(MainWindow main, string title, UIElement content, Func<ContentDialog, Task> inspect)
