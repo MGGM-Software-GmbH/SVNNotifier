@@ -2,7 +2,7 @@
 
 ## Auftrag und Voraussetzungen
 
-Der Benutzer hat die Korrektur für gleichzeitig überwachte Hauptprojekte und Externals und die Veröffentlichung als 3.1.0.9 beauftragt. Die lokalen SVN-Regressionen bestehen für x64 und x86. Vor dem Tag-Push werden der integrierte Hauptbranch und seine Windows-Produktprüfungen kontrolliert; anschließend folgen Veröffentlichung und Prüfung der öffentlichen Downloads. Der geprüfte Windows-Git-Zugriff steht im [PRP](PRP.md#geprüfter-git-push-aus-wsl), ohne Zugangsdaten.
+Die beauftragte Korrektur für gleichzeitig überwachte Hauptprojekte und Externals ist als [3.1.0.9](https://github.com/MGGM-Software-GmbH/SVNNotifier/releases/tag/v3.1.0.9) veröffentlicht. Der Tag zeigt auf `e6f36cba3a6831366d4dbd018edee745bce002a2` auf `master`. Die lokalen SVN-Regressionen, die Hauptbranch- und Tag-Produktprüfungen sowie die öffentlichen Paketprüfungen bestehen für x64 und x86. Erzeugte lokale Build-, Test- und Paketdateien sind entfernt; kompakte Nachweise stehen im [Umsetzungsstand](03-umsetzungsstand.md#veröffentlichung-3109). Der geprüfte Windows-Git-Zugriff steht im [PRP](PRP.md#geprüfter-git-push-aus-wsl), ohne Zugangsdaten.
 
 Maßgeblich sind [Funktionsparität](01-funktionsparitaet.md), [Validierung](02-validierung.md), [Nachweise](03-umsetzungsstand.md) und [Fehlerdiagnose](../../Fehlerdiagnose.md). Die tatsächlichen Ergebnisse sind im Umsetzungsstand erfasst. Bestehende offene Nachweise für Banner, Tray, Meldungsklick, Drag-and-drop, Datei-/Ordnerauswahl, DPI, Kontrast und einen Rechner ohne separat installierte Laufzeiten bleiben ausdrücklich benannt; die Veröffentlichung ersetzt diese Prüfungen nicht.
 
