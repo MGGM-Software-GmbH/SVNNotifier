@@ -2,7 +2,7 @@
 
 ## Auftrag und Voraussetzungen
 
-Beauftragt sind die Kompatibilitätskorrektur für ältere SVN-Clients, ein Hinweis bei sehr alten eingestellten Clients und die Veröffentlichung als 3.1.0.10. Die tatsächlichen Prüf- und Veröffentlichungsergebnisse stehen im [Umsetzungsstand](03-umsetzungsstand.md#veröffentlichung-31010). Der geprüfte Windows-Git-Zugriff steht im [PRP](PRP.md#geprüfter-git-push-aus-wsl), ohne Zugangsdaten.
+Die Kompatibilitätskorrektur für ältere SVN-Clients und der Hinweis bei sehr alten eingestellten Clients sind als [3.1.0.10](https://github.com/MGGM-Software-GmbH/SVNNotifier/releases/tag/v3.1.0.10) veröffentlicht. Der Tag zeigt auf `09b7701f1b4846e61e94b9d16e06a9c7db014c02` auf `master`. Lokale Regressionen, Hauptbranch- und Tag-Produktprüfungen sowie öffentliche Paketprüfungen bestehen für x64 und x86. Die tatsächlichen Ergebnisse und die Bereinigung sind im [Umsetzungsstand](03-umsetzungsstand.md#veröffentlichung-31010) erfasst. Der geprüfte Windows-Git-Zugriff steht im [PRP](PRP.md#geprüfter-git-push-aus-wsl), ohne Zugangsdaten.
 
 Maßgeblich sind [Funktionsparität](01-funktionsparitaet.md), [Validierung](02-validierung.md), [Nachweise](03-umsetzungsstand.md) und [Fehlerdiagnose](../../Fehlerdiagnose.md). Die tatsächlichen Ergebnisse sind im Umsetzungsstand erfasst. Bestehende offene Nachweise für Banner, Tray, Meldungsklick, Drag-and-drop, Datei-/Ordnerauswahl, DPI, Kontrast und einen Rechner ohne separat installierte Laufzeiten bleiben ausdrücklich benannt; die Veröffentlichung ersetzt diese Prüfungen nicht.
 
