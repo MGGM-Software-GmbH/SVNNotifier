@@ -85,9 +85,9 @@ internal static class Program
             await Task.Delay(60000);
             return 0;
         }
-        if (args[0] is "status" or "info" or "update" || args[0].StartsWith("/command:"))
+        if (args[0] is "status" or "info" or "update" or "propget" || args[0].StartsWith("/command:"))
         {
-            if (args[0] is "status" or "info" or "update")
+            if (args[0] is "status" or "info" or "update" or "propget")
             {
                 // Der SVN-Parser behandelt @ als Peg-Revision und führendes Minus als Option.
                 int separator = Array.IndexOf(args, "--");
@@ -96,7 +96,7 @@ internal static class Program
                 if (!Path.IsPathFullyQualified(target) || !(Directory.Exists(target) || File.Exists(target))) return 11;
                 if (File.Exists(Path.Combine(target, "record-commands")))
                     File.AppendAllText(Path.Combine(target, "command-calls"), args[0] + Environment.NewLine);
-                if (args[0] is "status" or "info" or "update" && File.Exists(Path.Combine(target, "hold-" + args[0])))
+                if (File.Exists(Path.Combine(target, "hold-" + args[0])))
                 {
                     string marker = Path.Combine(target, args[0] + ".pid");
                     await File.WriteAllTextAsync(marker + ".writing", Environment.ProcessId.ToString());
@@ -106,6 +106,7 @@ internal static class Program
                         await Task.Delay(20);
                 }
                 if (args[0] == "status" && File.Exists(Path.Combine(target, "fail-status"))) return 7;
+                if (args[0] == "propget" && File.Exists(Path.Combine(target, "fail-propget"))) return 7;
             }
             if (args[0].StartsWith("/command:"))
             {
@@ -115,6 +116,8 @@ internal static class Program
                 if (!path.Success || !Directory.Exists(path.Groups["path"].Value)) return 9;
                 if (File.Exists(Path.Combine(path.Groups["path"].Value, "record-commands")))
                     File.AppendAllText(Path.Combine(path.Groups["path"].Value, "command-calls"), args[0] + Environment.NewLine);
+                if (File.Exists(Path.Combine(path.Groups["path"].Value, "record-revision")))
+                    File.WriteAllText(Path.Combine(path.Groups["path"].Value, "revision-call"), args.SingleOrDefault(argument => argument.StartsWith("/rev:")) ?? "HEAD");
             }
             if (args[0] == "update" && File.Exists(Path.Combine(args[^1][..^1], "notification-autoupdate-fixture")))
                 File.WriteAllText(Path.Combine(args[^1][..^1], "notification-update-completed"), "Isoliertes erfolgreiches Testupdate.");
@@ -124,6 +127,8 @@ internal static class Program
                 ? "<status><target><entry path='fixture'><wc-status item='normal' props='none'><commit revision='2'/></wc-status></entry><against revision='2'/></target></status>"
                 : "<status><target><entry path='fixture'><wc-status item='normal' props='none'><commit revision='1'/></wc-status><repos-status item='modified'/></entry><against revision='2'/></target></status>");
             if (args[0] == "info") Console.WriteLine("<info><entry revision='2'><url>file:///fixture</url></entry></info>");
+            if (args[0] == "propget") Console.WriteLine(File.Exists(Path.Combine(args[^1][..^1], "invalid-propget"))
+                ? "<properties><target>" : "<properties/>");
             await Task.Delay(100);
             return 0;
         }
@@ -138,6 +143,12 @@ internal static class Program
             Directory.CreateDirectory(Path.Combine(root, "second"));
             Config.Init(Path.Combine(output, "fixture.ini"));
             Config.SVNpath = Config.TortoiseSVNpath = executable;
+            if (args.Contains("--externals-only"))
+            {
+                checks += await ExternalTests.RunAsync(output, args[Array.IndexOf(args, "--svn-directory") + 1]);
+                Console.WriteLine($"External-Prüfungen: {checks} erfolgreich.");
+                return 0;
+            }
             if (args.Contains("--maintenance-only"))
             {
                 checks += await TemporaryFileTests.RunAsync(output);
@@ -178,7 +189,11 @@ internal static class Program
             await CheckApplicationUpdateStopAsync(root);
             await CheckEntryPointsAsync(root);
             await CheckLiteralTargetsAsync(root);
-            if (args.Length == 3 && args[1] == "--svn-directory") await CheckRealSvnAsync(output, args[2]);
+            if (args.Length == 3 && args[1] == "--svn-directory")
+            {
+                checks += await ExternalTests.RunAsync(output, args[2]);
+                await CheckRealSvnAsync(output, args[2]);
+            }
             await CheckApplicationInstallationAsync(root);
             Console.WriteLine($"SVN-Prüfungen: {checks} erfolgreich.");
             return 0;

@@ -93,6 +93,12 @@ namespace CHD.SVN_Notifier
         private static int GetRepositoryRevision(SvnItem folder, string revision, CancellationToken cancellation = default)
         {
             if (cancellation.IsCancellationRequested) return -1;
+            if (revision == "HEAD")
+            {
+                var vorgabe = GetExternalRevision(folder, cancellation);
+                if (!vorgabe.Success) return -1;
+                revision = vorgabe.Revision ?? revision;
+            }
             var arguments = new[] { "info", "--non-interactive", "--xml" };
             if (!string.IsNullOrEmpty(revision)) arguments = arguments.Concat(new[] { "-r", revision }).ToArray();
             arguments = arguments.Concat(new[] { "--", CommandLineTarget(folder.Path) }).ToArray();
@@ -134,8 +140,17 @@ namespace CHD.SVN_Notifier
         /// </summary>
         public static bool Update(SvnItem folder, bool updateAll)
         {
+            var vorgabe = GetExternalRevision(folder);
+            if (!vorgabe.Success) return false;
             var arguments = new[] { "/command:update", "/path:" + folder.Path, "/notempfile", "/closeonend:" + Config.UpdateWindowAction };
-            if (Config.ChangeLogBeforeUpdate && !updateAll)
+            if (vorgabe.Revision is not null)
+            {
+                // TortoiseSVN erhält auch für Datumsbindungen eine vom SVN-Client aufgelöste Revisionsnummer.
+                int zielRevision = GetRepositoryRevision(folder, vorgabe.Revision);
+                if (zielRevision < 0) return false;
+                arguments = arguments.Concat(new[] { "/rev:" + zielRevision }).ToArray();
+            }
+            else if (Config.ChangeLogBeforeUpdate && !updateAll)
                 arguments = arguments.Concat(new[] { "/rev:" + folder.reviewedRevision }).ToArray();
             var completion = runner.TryStart(folder.Path, "update-dialog", Config.TortoiseSVNpath, arguments, false, captureOutput: false, tortoiseSyntax: true);
             if (completion is null) { folder.DeferOperation(); return false; }
@@ -156,7 +171,11 @@ namespace CHD.SVN_Notifier
         /// <summary>Startet das stille Update nach der getrennten, unterbrechbaren Revisionsprüfung.</summary>
         internal static bool BeginPreparedUpdateSilently(SvnItem folder)
         {
-            return StartTracked(folder, "update", new[] { "update", "--non-interactive", "--", CommandLineTarget(folder.Path) }, true, true);
+            var vorgabe = GetExternalRevision(folder);
+            if (!vorgabe.Success) return false;
+            var argumente = new[] { "update", "--non-interactive" };
+            if (vorgabe.Revision is not null) argumente = argumente.Concat(new[] { "-r", vorgabe.Revision }).ToArray();
+            return StartTracked(folder, "update", argumente.Concat(new[] { "--", CommandLineTarget(folder.Path) }).ToArray(), true, true);
         }
 
         private static bool StartTracked(SvnItem folder, string action, string[] arguments, bool update, bool commandLine)
@@ -222,8 +241,12 @@ namespace CHD.SVN_Notifier
                 return SvnStatus.Error;
             }
             string? rejection = null;
+            var vorgabe = GetExternalRevision(folder, cancellation);
+            if (!vorgabe.Success) return vorgabe.Deferred ? null : SvnStatus.Error;
+            var argumente = new[] { "status", "-u", "--non-interactive", "--xml" };
+            if (vorgabe.Revision is not null) argumente = argumente.Concat(new[] { "-r", vorgabe.Revision }).ToArray();
             var completion = runner.TryStart(folder.Path, "status", Config.SVNpath,
-                new[] { "status", "-u", "--non-interactive", "--xml", "--", target }, true, Config.SvnCommandTimeout, cancellation,
+                argumente.Concat(new[] { "--", target }).ToArray(), true, Config.SvnCommandTimeout, cancellation,
                 onRejected: reason => rejection = reason);
             if (completion is null)
             {
@@ -241,10 +264,26 @@ namespace CHD.SVN_Notifier
                 // Because SVN may return non-valid XML in some cases?
                 //http://svn.collab.net/repos/svn/trunk/subversion/svn/status.c
                 //http://blog.wolfman.com/articles/category/svn
+                var dokument = XDocument.Parse(result.Output);
+                bool externalGeaendert = false;
+                bool externalUpdate = false;
+                foreach (var external in ExtractExternalChecks(dokument, folder))
+                {
+                    // SVN vergleicht Externals in der Gesamtausgabe nicht bei jeder Revisionsschreibweise mit ihrer Vorgabe.
+                    // Jede eigene Arbeitskopie wird deshalb mit derselben Vorgabe geprüft wie ihr separat konfigurierter Eintrag.
+                    var status = GetSvnFolderStatus(external, cancellation);
+                    if (status is null or SvnStatus.Error)
+                    {
+                        if (!cancellation.IsCancellationRequested) folder.DeferOperation();
+                        return status;
+                    }
+                    externalGeaendert |= status is SvnStatus.UpToDate_Modified or SvnStatus.NeedUpdate_Modified;
+                    externalUpdate |= status is SvnStatus.NeedUpdate or SvnStatus.NeedUpdate_Modified;
+                }
                 // Der vorhandene XML-Parser verwendet statischen Zustand; auch unterschiedliche Arbeitskopien dürfen ihn nicht mischen.
                 lock (typeof(SvnXml))
                 {
-                    SvnXml.Create(result.Output);
+                    SvnXml.Create(dokument.ToString());
                     SvnXml.ParseXmlForStatus();
                     if (!SvnXml.ContainsKey("revision"))
                     {
@@ -252,12 +291,77 @@ namespace CHD.SVN_Notifier
                         ErrorAdded?.Invoke(folder.Path, "Folder not found in repository");
                         return SvnStatus.Error;
                     }
-                    if (SvnXml.ContainsKey("NeedUpdate"))
-                        return SvnXml.ContainsKey("Modified") ? SvnStatus.NeedUpdate_Modified : SvnStatus.NeedUpdate;
-                    return SvnXml.ContainsKey("Modified") ? SvnStatus.UpToDate_Modified : SvnStatus.UpToDate;
+                    bool geaendert = externalGeaendert || SvnXml.ContainsKey("Modified");
+                    if (externalUpdate || SvnXml.ContainsKey("NeedUpdate"))
+                        return geaendert ? SvnStatus.NeedUpdate_Modified : SvnStatus.NeedUpdate;
+                    return geaendert ? SvnStatus.UpToDate_Modified : SvnStatus.UpToDate;
                 }
             }
             catch { folder.DeferOperation(); return SvnStatus.Error; }
+        }
+
+        /// <summary>Trennt eingebundene Arbeitskopien und Datei-Externals von der Statusausgabe ihres übergeordneten Ziels.</summary>
+        private static SvnItem[] ExtractExternalChecks(XDocument dokument, SvnItem folder)
+        {
+            string ziel = Path.GetFullPath(folder.Path);
+            string eigeneWurzel = WorkingCopyLease.FindRoots(folder.Path)[0];
+            var externals = new System.Collections.Generic.Dictionary<string, SvnItem>(StringComparer.OrdinalIgnoreCase);
+            foreach (var eintrag in dokument.Descendants("entry").ToArray())
+            {
+                string? pfad = eintrag.Attribute("path")?.Value;
+                if (pfad is null) continue;
+                pfad = Path.GetFullPath(pfad);
+                string relativ = Path.GetRelativePath(ziel, pfad);
+                if (relativ == "." || relativ == ".." || relativ.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(relativ)) continue;
+                string vorhanden = pfad;
+                while (!Directory.Exists(vorhanden) && !File.Exists(vorhanden))
+                    vorhanden = Path.GetDirectoryName(vorhanden) ?? throw new DirectoryNotFoundException();
+                string wurzel = WorkingCopyLease.FindRoots(vorhanden)[0];
+                if (!string.Equals(wurzel, eigeneWurzel, StringComparison.OrdinalIgnoreCase))
+                {
+                    externals.TryAdd(wurzel, new SvnItem(wurzel, PathType.Directory));
+                    eintrag.Remove();
+                }
+                else if ((string?)eintrag.Element("wc-status")?.Attribute("file-external") == "true")
+                {
+                    externals.TryAdd(pfad, new SvnItem(pfad, PathType.File));
+                    eintrag.Remove();
+                }
+            }
+            return externals.Values.ToArray();
+        }
+
+        /// <summary>Liest Revisionsbindungen aus den äußeren Arbeitskopien; eigenständige Arbeitskopien behalten HEAD.</summary>
+        private static (bool Success, bool Deferred, string? Revision) GetExternalRevision(SvnItem folder, CancellationToken cancellation = default)
+        {
+            try
+            {
+                var wurzeln = WorkingCopyLease.FindRoots(folder.Path);
+                var abfragen = new System.Collections.Generic.List<(string Wurzel, string Ziel)>();
+                // Datei-Externals besitzen keine eigene .svn-Wurzel und können zusätzlich innerhalb eines Verzeichnis-Externals liegen.
+                if (File.Exists(folder.Path)) abfragen.Add((wurzeln[0], Path.GetFullPath(folder.Path)));
+                for (int index = 1; index < wurzeln.Length; index++) abfragen.Add((wurzeln[index], wurzeln[0]));
+                foreach (var abfrage in abfragen)
+                {
+                    if (cancellation.IsCancellationRequested) return (false, true, null);
+                    var completion = runner.TryStart(folder.Path, "external-properties", Config.SVNpath,
+                        new[] { "propget", "svn:externals", "--xml", "--recursive", "--non-interactive", "--", CommandLineTarget(abfrage.Wurzel) },
+                        true, Config.SvnCommandTimeout, cancellation);
+                    if (completion is null) { folder.DeferOperation(); return (false, true, null); }
+                    var ergebnis = completion.GetAwaiter().GetResult();
+                    if (cancellation.IsCancellationRequested) return (false, true, null);
+                    if (!ergebnis.Success) { ReportFailure(folder, ergebnis); return (false, false, null); }
+                    if (SvnExternalVorgabe.TryReadRevision(ergebnis.Output, abfrage.Ziel, out string? revision)) return (true, false, revision);
+                }
+                return (true, false, null);
+            }
+            catch (Exception exception) when (exception is IOException or ArgumentException or InvalidOperationException or
+                FormatException or System.Xml.XmlException or NotSupportedException or System.Security.SecurityException)
+            {
+                folder.DeferOperation();
+                ErrorAdded?.Invoke(folder.Path, Config.Language == 1 ? "Die SVN-External-Vorgabe konnte nicht gelesen werden." : "Could not read the SVN external definition.");
+                return (false, false, null);
+            }
         }
 
         /// <summary>SVN erhält denselben lokalen Pfad wie die Reservierung, ohne Options- oder Peg-Revisionsauswertung des Dateinamens.</summary>

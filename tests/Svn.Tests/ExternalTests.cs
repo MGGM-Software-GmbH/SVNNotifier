@@ -1,0 +1,220 @@
+using System.Diagnostics;
+using CHD.SVN_Notifier;
+
+internal static class ExternalTests
+{
+    /// <summary>Prüft ausschließlich eigene lokale Repositories mit zusätzlich überwachten Verzeichnis- und Datei-Externals.</summary>
+    internal static async Task<int> RunAsync(string ausgabe, string svnVerzeichnis)
+    {
+        int pruefungen = 0;
+        void Pruefe(bool bedingung, string meldung)
+        {
+            if (!bedingung) throw new InvalidOperationException(meldung);
+            pruefungen++;
+            Console.WriteLine("External: " + meldung);
+        }
+        string vorherigerSvnPfad = Config.SVNpath;
+        string vorherigerTortoisePfad = Config.TortoiseSVNpath;
+        bool vorherigeProtokollpflicht = Config.ChangeLogBeforeUpdate;
+        string svn = Path.Combine(svnVerzeichnis, "svn.exe");
+        string svnadmin = Path.Combine(svnVerzeichnis, "svnadmin.exe");
+        string wurzel = Path.Combine(ausgabe, "externals");
+        Directory.CreateDirectory(wurzel);
+        string projektRepository = Path.Combine(wurzel, "projekt-repository");
+        string bibliothekRepository = Path.Combine(wurzel, "bibliothek-repository");
+        string projekt = Path.Combine(wurzel, "Projekt mit Leerzeichen");
+        string autor = Path.Combine(wurzel, "autor");
+        string separat = Path.Combine(wurzel, "unabhängige Bibliothek");
+        await BefehlAsync(svnadmin, "create", projektRepository);
+        await BefehlAsync(svnadmin, "create", bibliothekRepository);
+        string projektUrl = new Uri(projektRepository + Path.DirectorySeparatorChar).AbsoluteUri.TrimEnd('/');
+        string bibliothekUrl = new Uri(bibliothekRepository + Path.DirectorySeparatorChar).AbsoluteUri.TrimEnd('/');
+        await BefehlAsync(svn, "checkout", bibliothekUrl, autor);
+        Directory.CreateDirectory(Path.Combine(autor, "unterordner"));
+        File.WriteAllText(Path.Combine(autor, "unterordner", "inhalt.txt"), "Revision eins");
+        File.WriteAllText(Path.Combine(autor, "datei.txt"), "Revision eins");
+        await BefehlAsync(svn, "add", Path.Combine(autor, "unterordner"), Path.Combine(autor, "datei.txt"));
+        await BefehlAsync(svn, "commit", autor, "-m", "Isolierte External-Testdaten");
+        await BefehlAsync(svn, "update", autor);
+        string datum = System.Xml.Linq.XDocument.Parse(await BefehlAsync(svn, "info", "--xml", "-r", "1", bibliothekUrl))
+            .Descendants("date").Single().Value;
+        await BefehlAsync(svn, "checkout", projektUrl, projekt);
+        string definition = Path.Combine(wurzel, "externals.txt");
+        File.WriteAllText(definition, $"-r 1 {bibliothekUrl}@1 \"Bibliothek fest\"\n"
+            + $"\"Bibliothek alt\" -r1 {bibliothekUrl}\n"
+            + $"{bibliothekUrl}@1 BibliothekPeg\n-r1 {bibliothekUrl} \"pakete/Bibliothek tief\"\n"
+            + $"-r1 {bibliothekUrl} Bibliothek@pin\n-r {{{datum}}} {bibliothekUrl} BibliothekDatum\n"
+            + $"{bibliothekUrl} BibliothekAktuell\n");
+        await BefehlAsync(svn, "propset", "svn:externals", "--file", definition, projekt);
+        await BefehlAsync(svn, "commit", projekt, "-m", "Isolierte External-Definitionen");
+        await BefehlAsync(svn, "update", projekt);
+        // Datei-Externals müssen aus demselben Repository stammen.
+        string dateiDefinition = "-r1 ^/datei.txt datei-extern.txt\n";
+        await BefehlAsync(svn, "propset", "svn:externals", "--", dateiDefinition, autor);
+        await BefehlAsync(svn, "commit", autor, "-m", "Isoliertes Datei-External");
+        await BefehlAsync(svn, "update", autor);
+        File.WriteAllText(Path.Combine(autor, "datei.txt"), "Revision drei");
+        File.WriteAllText(Path.Combine(autor, "unterordner", "inhalt.txt"), "Revision drei");
+        await BefehlAsync(svn, "commit", autor, "-m", "Isolierte neuere Bibliothek");
+        await BefehlAsync(svn, "checkout", bibliothekUrl, separat);
+        try
+        {
+            Config.SVNpath = svn;
+            var haupt = new SvnItem(projekt, PathType.Directory);
+            var unabhaengig = new SvnItem(separat, PathType.Directory);
+            Pruefe(SvnTools.GetSvnFolderStatus(haupt) == SvnStatus.NeedUpdate, "Hauptprojekt erkennt das noch nicht aktualisierte ungebundene External.");
+            foreach (string name in new[] { "Bibliothek fest", "Bibliothek alt", "BibliothekPeg", "pakete/Bibliothek tief", "Bibliothek@pin", "BibliothekDatum" })
+            {
+                var external = new SvnItem(Path.Combine(projekt, name), PathType.Directory);
+                Pruefe(SvnTools.GetSvnFolderStatus(external) == SvnStatus.UpToDate, name + ": Festgelegte Revision bleibt bei zusätzlicher Überwachung aktuell.");
+                Pruefe(SvnTools.GetRepositoryHeadRevision(external) == 1, name + ": Änderungsprotokoll beachtet die Revisionsvorgabe.");
+                for (int wiederholung = 0; wiederholung < 2; wiederholung++)
+                {
+                    Pruefe(SvnTools.BeginUpdateSilently(external), name + ": Separates Update startet.");
+                    await SvnTools.WaitForTrackedOperationsAsync();
+                    Pruefe(!SvnTools.TakeCompleted().Single().updateError &&
+                        File.ReadAllText(Path.Combine(external.Path, "datei.txt")) == "Revision eins", name + ": Separates Update erhält die Revisionsbindung.");
+                    await BefehlAsync(svn, "update", projekt);
+                    Pruefe(SvnTools.GetSvnFolderStatus(haupt) == SvnStatus.UpToDate && SvnTools.GetSvnFolderStatus(external) == SvnStatus.UpToDate,
+                        name + ": Hauptprojekt und External bleiben nach abwechselnden Updates aktuell.");
+                }
+                var unterordner = new SvnItem(Path.Combine(external.Path, "unterordner"), PathType.Directory);
+                var datei = new SvnItem(Path.Combine(unterordner.Path, "inhalt.txt"), PathType.File);
+                Pruefe(SvnTools.GetSvnFolderStatus(unterordner) == SvnStatus.UpToDate && SvnTools.GetSvnFolderStatus(datei) == SvnStatus.UpToDate,
+                    name + ": Unterordner und Dateien übernehmen dieselbe Revisionsbindung.");
+                File.AppendAllText(Path.Combine(external.Path, "datei.txt"), " lokal");
+                Pruefe(SvnTools.GetSvnFolderStatus(external) == SvnStatus.UpToDate_Modified && SvnTools.GetSvnFolderStatus(haupt) == SvnStatus.UpToDate_Modified,
+                    name + ": Lokale Änderungen bleiben im External und im Hauptprojekt sichtbar.");
+                await BefehlAsync(svn, "revert", Path.Combine(external.Path, "datei.txt") + "@");
+                if (name is "Bibliothek fest" or "BibliothekDatum")
+                {
+                    await BefehlAsync(svn, "update", "-r", "3", external.Path);
+                    Pruefe(SvnTools.GetSvnFolderStatus(external) == SvnStatus.NeedUpdate, "Ein von der Vorgabe abweichendes External wird erkannt.");
+                    Pruefe(SvnTools.BeginUpdateSilently(external), "Die Korrektur eines abweichenden Externals startet.");
+                    await SvnTools.WaitForTrackedOperationsAsync();
+                    Pruefe(!SvnTools.TakeCompleted().Single().updateError && SvnTools.GetSvnFolderStatus(external) == SvnStatus.UpToDate,
+                        "Das separate Update stellt die vorgegebene Revision wieder her.");
+                    File.WriteAllText(Path.Combine(external.Path, "record-revision"), "");
+                    Config.TortoiseSVNpath = Environment.ProcessPath!;
+                    Config.ChangeLogBeforeUpdate = false;
+                    Pruefe(SvnTools.Update(external, false) && File.ReadAllText(Path.Combine(external.Path, "revision-call")) == "/rev:1",
+                        "Manuelles Aktualisieren übergibt die Revisionsvorgabe an TortoiseSVN.");
+                    Pruefe(!SvnTools.TakeCompleted().Any(), "Der abgewartete manuelle Dialog hinterlässt keinen offenen Auftrag.");
+                    File.Delete(Path.Combine(external.Path, "record-revision"));
+                    File.Delete(Path.Combine(external.Path, "revision-call"));
+                }
+            }
+            var aktuell = new SvnItem(Path.Combine(projekt, "BibliothekAktuell"), PathType.Directory);
+            await BefehlAsync(svn, "update", "-r", "1", aktuell.Path);
+            Pruefe(SvnTools.GetSvnFolderStatus(aktuell) == SvnStatus.NeedUpdate, "Ein ungebundenes External erkennt neuere Revisionen.");
+            Pruefe(SvnTools.BeginUpdateSilently(aktuell), "Ein ungebundenes External kann separat aktualisiert werden.");
+            await SvnTools.WaitForTrackedOperationsAsync();
+            Pruefe(!SvnTools.TakeCompleted().Single().updateError && SvnTools.GetSvnFolderStatus(aktuell) == SvnStatus.UpToDate,
+                "Ein ungebundenes External erreicht den neuesten Stand.");
+            Pruefe(SvnTools.GetSvnFolderStatus(unabhaengig) == SvnStatus.UpToDate && SvnTools.GetRepositoryHeadRevision(unabhaengig) == 3,
+                "Eine unabhängige Arbeitskopie behält ihren eigenen neuesten Stand.");
+            await PruefeGemeinsameUeberwachungAsync(haupt, new SvnItem(Path.Combine(projekt, "Bibliothek fest"), PathType.Directory), Pruefe);
+            var dateiExternal = new SvnItem(Path.Combine(autor, "datei-extern.txt"), PathType.File);
+            Pruefe(SvnTools.GetSvnFolderStatus(dateiExternal) == SvnStatus.UpToDate && SvnTools.GetRepositoryHeadRevision(dateiExternal) == 1,
+                "Ein zusätzlich überwachtes Datei-External beachtet seine relative Definition und Revisionsbindung.");
+            Pruefe(SvnTools.BeginUpdateSilently(dateiExternal), "Ein separat überwachtes Datei-External kann aktualisiert werden.");
+            await SvnTools.WaitForTrackedOperationsAsync();
+            Pruefe(!SvnTools.TakeCompleted().Single().updateError && File.ReadAllText(dateiExternal.Path) == "Revision eins",
+                "Das Datei-External bleibt nach dem separaten Update auf der vorgegebenen Revision.");
+            string geaendert = File.ReadAllText(definition).Replace("-r 1 ", "-r 3 ");
+            await BefehlAsync(svn, "propset", "svn:externals", "--", geaendert, projekt);
+            var umgebunden = new SvnItem(Path.Combine(projekt, "Bibliothek fest"), PathType.Directory);
+            Pruefe(SvnTools.GetSvnFolderStatus(umgebunden) == SvnStatus.NeedUpdate && SvnTools.GetRepositoryHeadRevision(umgebunden) == 3,
+                "Eine geänderte External-Vorgabe wird ohne Neustart neu eingelesen.");
+            Pruefe(SvnTools.BeginUpdateSilently(umgebunden), "Das Update auf eine geänderte External-Revision startet.");
+            await SvnTools.WaitForTrackedOperationsAsync();
+            Pruefe(!SvnTools.TakeCompleted().Single().updateError && SvnTools.GetSvnFolderStatus(umgebunden) == SvnStatus.UpToDate,
+                "Die geänderte Revisionsvorgabe wird übernommen.");
+            string eingebettet = Path.Combine(projekt, "NichtExternal");
+            await BefehlAsync(svn, "checkout", bibliothekUrl, eingebettet);
+            Pruefe(SvnTools.GetRepositoryHeadRevision(new SvnItem(eingebettet, PathType.Directory)) == 3,
+                "Eine eingebettete unabhängige Arbeitskopie ohne External-Definition behält HEAD.");
+            Config.SVNpath = Environment.ProcessPath!;
+            foreach (string fehler in new[] { "fail-propget", "invalid-propget" })
+            {
+                string markierung = Path.Combine(projekt, fehler);
+                File.WriteAllText(markierung, "");
+                Pruefe(SvnTools.GetSvnFolderStatus(umgebunden) == SvnStatus.Error,
+                    fehler + ": Eine unlesbare External-Vorgabe wird als Fehler gemeldet.");
+                Pruefe(!SvnTools.BeginPreparedUpdateSilently(umgebunden),
+                    fehler + ": Eine unlesbare External-Vorgabe verhindert ein Update ohne Revisionsbindung.");
+                File.Delete(markierung);
+            }
+            using (var abbruch = new CancellationTokenSource())
+            {
+                string markierung = Path.Combine(projekt, "hold-propget");
+                File.WriteAllText(markierung, "");
+                var pruefung = Task.Run(() => SvnTools.GetSvnFolderStatus(umgebunden, abbruch.Token));
+                var frist = DateTime.UtcNow.AddSeconds(15);
+                while (!File.Exists(Path.Combine(projekt, "propget.pid.ready")))
+                {
+                    if (DateTime.UtcNow > frist) throw new TimeoutException("External-Eigenschaftsabfrage startet nicht.");
+                    await Task.Delay(10);
+                }
+                abbruch.Cancel();
+                Pruefe(await pruefung.WaitAsync(TimeSpan.FromSeconds(10)) is null,
+                    "Eine laufende External-Eigenschaftsabfrage bleibt unterbrechbar.");
+                File.Delete(markierung);
+            }
+            return pruefungen;
+        }
+        finally
+        {
+            Config.SVNpath = vorherigerSvnPfad;
+            Config.TortoiseSVNpath = vorherigerTortoisePfad;
+            Config.ChangeLogBeforeUpdate = vorherigeProtokollpflicht;
+        }
+    }
+
+    /// <summary>Prüft wiederholte Prüfzyklen mit beiden aktivierten Einträgen und eingeschaltetem Auto-Update.</summary>
+    private static async Task PruefeGemeinsameUeberwachungAsync(SvnItem projekt, SvnItem external, Action<bool, string> pruefe)
+    {
+        var eintraege = Config.ReadSvnFolders();
+        bool pause = Config.DoPauseAfterApplicationStartup;
+        bool benachrichtigungen = Config.ShowNotifications;
+        try
+        {
+            Config.DoPauseAfterApplicationStartup = false;
+            Config.ShowNotifications = true;
+            projekt.Enabled = external.Enabled = true;
+            projekt.AutoUpdate = external.AutoUpdate = true;
+            Config.SaveSvnFolders(new System.ComponentModel.BindingList<SvnItem> { projekt, external });
+            using var koordinator = new ApplicationCoordinator(aktion => aktion());
+            var meldungen = new List<NotificationRequest>();
+            koordinator.NotificationRequested += meldungen.Add;
+            for (int zyklus = 0; zyklus < 3; zyklus++)
+            {
+                foreach (var eintrag in koordinator.Folders) koordinator.CheckNow(eintrag);
+                await koordinator.PollAsync().WaitAsync(TimeSpan.FromSeconds(30));
+                pruefe(koordinator.Folders.All(eintrag => eintrag.Enabled && eintrag.AutoUpdate && eintrag.Status == SvnStatus.UpToDate)
+                    && !SvnTools.HasActiveOperations, "Beide aktivierten Auto-Update-Einträge bleiben im Prüfzyklus " + zyklus + " aktuell.");
+                pruefe(meldungen.Count == 0 && koordinator.Errors.Count == 0,
+                    "Der gemeinsame Prüfzyklus " + zyklus + " erzeugt keine falschen Update- oder Fehlermeldungen.");
+            }
+        }
+        finally
+        {
+            Config.DoPauseAfterApplicationStartup = pause;
+            Config.ShowNotifications = benachrichtigungen;
+            Config.SaveSvnFolders(eintraege);
+        }
+    }
+
+    /// <summary>Führt SVN nur für die in diesem Test erzeugten Repositories und Arbeitskopien aus.</summary>
+    private static async Task<string> BefehlAsync(string programm, params string[] argumente)
+    {
+        var start = new ProcessStartInfo(programm) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (string argument in argumente) start.ArgumentList.Add(argument);
+        using var prozess = Process.Start(start)!;
+        var ausgabe = prozess.StandardOutput.ReadToEndAsync();
+        var fehler = prozess.StandardError.ReadToEndAsync();
+        await prozess.WaitForExitAsync();
+        if (prozess.ExitCode != 0) throw new InvalidOperationException(await fehler);
+        return await ausgabe;
+    }
+}

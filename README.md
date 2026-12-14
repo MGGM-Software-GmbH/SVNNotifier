@@ -4,7 +4,13 @@ Small and portable application which notifies you about other people's commits t
 
 ## Version 3.x (MGGM-Software GmbH)
 
-**SVN Notifier 3.1.0.8** wird von [MGGM-Software GmbH](https://github.com/MGGM-Software-GmbH) gepflegt und erweitert.
+**SVN Notifier 3.1.0.9** wird von [MGGM-Software GmbH](https://github.com/MGGM-Software-GmbH) gepflegt und erweitert.
+
+### Neu in v3.1.0.9
+
+- Hauptprojekte und ihre eingebundenen Externals können gleichzeitig überwacht und automatisch aktualisiert werden. Separat eingetragene External-Pfade beachten die in `svn:externals` festgelegte Revision und lösen dadurch keine gegenseitigen Update-Schleifen aus.
+- Die Revisionsvorgabe gilt für Prüfung, Änderungsprotokoll sowie stille und manuelle Updates. Unterstützt werden Verzeichnis- und Datei-Externals, numerische und Datumsrevisionen sowie Peg-Revisionen. Unterordner und Dateien eines Externals übernehmen dessen Vorgabe.
+- Externals ohne Revisionsbindung und unabhängige Arbeitskopien folgen weiterhin ihrem eigenen neuesten Stand. Lokale Änderungen bleiben auch im Status des Hauptprojekts sichtbar. Fehler beim Lesen einer External-Vorgabe werden gemeldet und verhindern Updates ohne die erforderliche Revisionsbindung.
 
 ### Neu in v3.1.0.8
 
@@ -155,7 +161,7 @@ Versionen bis einschließlich 3.0.0.3 enthalten diesen Programmupdater noch nich
 
 Das zur Windows-Architektur passende ZIP-Paket unter [Releases](https://github.com/MGGM-Software-GmbH/SVNNotifier/releases) herunterladen, entpacken und `SVN_Notifier.exe` starten. Subversion-Kommandozeilenclient (`svn.exe`) und TortoiseSVN werden weiterhin separat benötigt und in den Einstellungen ausgewählt. Die erzeugten EXE-Dateien sind nicht digital signiert.
 
-Die Prüfsumme des Downloads kann in PowerShell mit `Get-FileHash .\SVNNotifier-3.1.0.5-win-x64.zip -Algorithm SHA256` ermittelt und mit `SHA256SUMS.txt` im Release verglichen werden.
+Die Prüfsumme des Downloads kann in PowerShell mit `Get-FileHash .\SVNNotifier-3.1.0.9-win-x64.zip -Algorithm SHA256` ermittelt und mit `SHA256SUMS.txt` im Release verglichen werden.
 
 ### Zurückgestellte Erweiterungen
 
@@ -188,8 +194,8 @@ Die gewöhnlichen GUI-Prüfungen können über `Invoke-QuietWindows.vbs` und `In
 Für ein Release müssen `Version`, `AssemblyVersion`, `FileVersion` und `InformationalVersion` in `SVN_Notifier/SVN_Notifier.csproj` übereinstimmen. Die Release-Hinweise stehen in `.github/RELEASE_NOTES.md`. Nach dem Merge auf `master` und erfolgreichen Prüfungen löst ein Tag im Format `v3.1.0.6` die Veröffentlichung aus:
 
 ```powershell
-git tag v3.1.0.6
-git push mggm v3.1.0.6
+git tag v3.1.0.9
+git push mggm v3.1.0.9
 ```
 
 Der Release-Job läuft erst nach beiden erfolgreichen Windows-Builds, Startprüfungen, Updater-Tests, GUI-Prüfungen und den SVN-Koordinationsprüfungen unter Windows. Die GUI-Prüfungen öffnen die echten Dialoge auf Deutsch und Englisch mit 8,5, 12 und 24 Punkt. Sie prüfen Befehle, Repository-Schalter, Speichern und Verwerfen von Einstellungen, die Erreichbarkeit bei wenig Platz sowie Button- und Fensterhöhen. Gegenproben erkennen entfernte Befehle, nicht übernommene Optionen und übergroße Buttons. Alle Tests verwenden eigene Konfigurationsdateien und verändern keine Benutzer-Repositories.
