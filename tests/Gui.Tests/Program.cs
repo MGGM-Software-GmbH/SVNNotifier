@@ -1117,7 +1117,8 @@ internal static class Program
             try
             {
                 await RenderAsync();
-                var text = (TextBlock)dialog!.Content;
+                var rollen = (ScrollViewer)dialog!.Content;
+                var text = (TextBlock)rollen.Content;
                 if (arguments.Contains("--negative-svn-warning")) text.Text = text.Text.Replace(alterClient, "");
                 Assert(text.Text.Contains(alterClient) && text.Text.Contains("1.8.15") && !text.Text.Contains("1.15") &&
                     dialog.Title is TextBlock titel && titel.Text == (sprache == 1 ? "Hinweis zu SVN" : "SVN notice"),
@@ -1126,6 +1127,14 @@ internal static class Program
                 Assert(koordinator.Errors.Count == 0 && projekt.Status == SvnStatus.UpToDate && external.Status == SvnStatus.UpToDate,
                     "Der Hinweis erzeugt keinen Fehler und verändert weder Projekt- noch External-Status");
                 await CaptureAsync(dialog, $"svn-hinweis-{sprache}");
+                if (rollen.ScrollableHeight > 0)
+                {
+                    Assert(rollen.Focus(FocusState.Keyboard), "Der scrollbare Hinweis ist per Tastatur fokussierbar");
+                    rollen.ChangeView(null, rollen.ScrollableHeight, null, true);
+                    await RenderAsync();
+                    Assert(Math.Abs(rollen.VerticalOffset - rollen.ScrollableHeight) < 1, "Bei großer Schrift bleibt das Ende des Hinweises erreichbar");
+                    await CaptureAsync(dialog, $"svn-hinweis-{sprache}-ende");
+                }
                 CheckButtons(dialog);
             }
             finally { dialog!.Hide(); await anzeigen; }

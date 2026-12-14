@@ -353,7 +353,13 @@ public sealed partial class MainWindow : Window
         if (warnung == zuletztGemeldeteSvnWarnung) return;
         zuletztGemeldeteSvnWarnung = warnung;
         await windows.ShowAsync(Config.Language == 1 ? "Hinweis zu SVN" : "SVN notice",
-            new TextBlock { Text = warnung, TextWrapping = TextWrapping.Wrap }, close: Loc.ELF_Btn_Close);
+            new ScrollViewer
+            {
+                Content = new TextBlock { Text = warnung, TextWrapping = TextWrapping.Wrap },
+                MaxHeight = Math.Max(120, RootElement.ActualHeight - 200 * Math.Max(1, Config.FontSize / 12d)),
+                IsTabStop = true,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+            }, close: Loc.ELF_Btn_Close);
     }
 
     private async Task ShowPropertiesAsync()
