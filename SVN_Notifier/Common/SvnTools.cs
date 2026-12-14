@@ -355,8 +355,8 @@ namespace CHD.SVN_Notifier
                 }
                 return (true, false, null);
             }
-            catch (Exception exception) when (exception is IOException or ArgumentException or InvalidOperationException or
-                FormatException or System.Xml.XmlException or NotSupportedException or System.Security.SecurityException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or
+                ArgumentException or InvalidOperationException or FormatException or System.Xml.XmlException or NotSupportedException or System.Security.SecurityException)
             {
                 folder.DeferOperation();
                 ErrorAdded?.Invoke(folder.Path, Config.Language == 1 ? "Die SVN-External-Vorgabe konnte nicht gelesen werden." : "Could not read the SVN external definition.");
