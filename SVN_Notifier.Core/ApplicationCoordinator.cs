@@ -219,14 +219,18 @@ internal sealed class ApplicationCoordinator : IDisposable
                     if (autoUpdate && !cancellation!.IsCancellationRequested)
                     {
                         // Revisionsabfragen dürfen den UI-Thread und damit neue manuelle Aktionen nicht blockieren.
-                        int revision = await Task.Run(() => SvnTools.GetRepositoryCommitedRevision(snapshot, cancellation.Token));
+                        var vorbereitet = await Task.Run(() =>
+                        {
+                            int revision = SvnTools.GetRepositoryCommitedRevision(snapshot, cancellation.Token);
+                            return (Revision: revision, Argumente: revision < 0 ? null : SvnTools.PrepareSilentUpdateArguments(snapshot, cancellation.Token));
+                        });
                         await OnUiAsync(() =>
                         {
                             if (generation == item.PathGeneration) item.ApplyCheckState(snapshot);
-                            if (revision < 0 || generation != item.PathGeneration || cancellation.IsCancellationRequested || stopping || installation || Suspended || manualRequests > 0 ||
+                            if (vorbereitet.Revision < 0 || vorbereitet.Argumente is null || generation != item.PathGeneration || cancellation.IsCancellationRequested || stopping || installation || Suspended || manualRequests > 0 ||
                                 forced.Any(candidate => candidate.RetryReady) || !Folders.Contains(item) || !item.AutoUpdate) return;
-                            item.updateRevision = revision;
-                            if (SvnTools.BeginPreparedUpdateSilently(item))
+                            item.updateRevision = vorbereitet.Revision;
+                            if (SvnTools.BeginPreparedUpdateSilently(item, vorbereitet.Argumente))
                             {
                                 item.Status = SvnStatus.Unknown;
                                 item._IsAutoUpdating = true;

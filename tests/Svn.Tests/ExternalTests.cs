@@ -3,6 +3,87 @@ using CHD.SVN_Notifier;
 
 internal static class ExternalTests
 {
+    /// <summary>Eine wartende Eigenschaftsabfrage zur Auto-Update-Vorbereitung muss den UI-Dispatcher für manuelle Aufträge freihalten.</summary>
+    internal static async Task PruefeVorbereitungAsync(string ausgabe, Action<bool, string> pruefe)
+    {
+        string wurzel = Path.Combine(ausgabe, "external-vorbereitung");
+        string externalPfad = Path.Combine(wurzel, "external");
+        string zweiterPfad = Path.Combine(wurzel, "zweite");
+        Directory.CreateDirectory(Path.Combine(wurzel, ".svn"));
+        Directory.CreateDirectory(Path.Combine(externalPfad, ".svn"));
+        Directory.CreateDirectory(zweiterPfad);
+        File.WriteAllText(Path.Combine(wurzel, ".svn", "wc.db"), "Isolierte Arbeitskopiemarkierung.");
+        File.WriteAllText(Path.Combine(externalPfad, ".svn", "wc.db"), "Isolierte External-Markierung.");
+        File.WriteAllText(Path.Combine(externalPfad, "hold-auto-properties"), "");
+        var eintraege = Config.ReadSvnFolders();
+        string svnPfad = Config.SVNpath;
+        int zeitlimit = Config.SvnCommandTimeout;
+        bool pause = Config.DoPauseAfterApplicationStartup;
+        using var warteschlange = new System.Collections.Concurrent.BlockingCollection<Action>();
+        var uiThread = new Thread(() => { foreach (var aktion in warteschlange.GetConsumingEnumerable()) aktion(); }) { IsBackground = true };
+        uiThread.Start();
+        Task AufUi(Action aktion)
+        {
+            var ende = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            warteschlange.Add(() => { try { aktion(); ende.SetResult(); } catch (Exception fehler) { ende.SetException(fehler); } });
+            return ende.Task;
+        }
+        ApplicationCoordinator? koordinator = null;
+        Task prueflauf = Task.CompletedTask;
+        try
+        {
+            Config.SVNpath = Environment.ProcessPath!;
+            Config.SvnCommandTimeout = 0;
+            Config.DoPauseAfterApplicationStartup = false;
+            Config.SaveSvnFolders(new System.ComponentModel.BindingList<SvnItem>
+            {
+                new(externalPfad, PathType.Directory) { AutoUpdate = true }, new(zweiterPfad, PathType.Directory)
+            });
+            await AufUi(() =>
+            {
+                koordinator = new ApplicationCoordinator(aktion => warteschlange.Add(aktion));
+                prueflauf = koordinator.PollAsync();
+            });
+            var frist = DateTime.UtcNow.AddSeconds(15);
+            while (!File.Exists(Path.Combine(wurzel, "propget.pid.ready")))
+            {
+                if (DateTime.UtcNow > frist) throw new TimeoutException("Auto-Update-Eigenschaftsabfrage startet nicht.");
+                await Task.Delay(10);
+            }
+            try
+            {
+                await AufUi(() =>
+                {
+                    koordinator!.Suspended = true;
+                    koordinator.CheckNow(koordinator.Folders.Single(eintrag => eintrag.Path == zweiterPfad));
+                }).WaitAsync(TimeSpan.FromSeconds(3));
+            }
+            catch (TimeoutException) { throw new InvalidOperationException("External-Vorbereitung blockiert den Oberflächenthread."); }
+            pruefe(true, "Die Auto-Update-Vorbereitung hält den UI-Dispatcher für manuelle Aufträge frei.");
+            await prueflauf.WaitAsync(TimeSpan.FromSeconds(10));
+            pruefe(!SvnTools.HasActiveOperations && !SvnTools.TakeCompleted().Any(),
+                "Der manuelle Auftrag unterbricht die Eigenschaftsabfrage ohne anschließenden Auto-Update-Start.");
+        }
+        finally
+        {
+            File.Delete(Path.Combine(wurzel, "hold-propget"));
+            if (koordinator is not null)
+            {
+                await AufUi(() => koordinator.Suspended = true).WaitAsync(TimeSpan.FromSeconds(10));
+                await prueflauf.WaitAsync(TimeSpan.FromSeconds(10));
+                await SvnTools.WaitForTrackedOperationsAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                SvnTools.TakeCompleted();
+                await AufUi(koordinator.Dispose);
+            }
+            warteschlange.CompleteAdding();
+            if (!uiThread.Join(TimeSpan.FromSeconds(10))) throw new TimeoutException("Test-Dispatcher beendet sich nicht.");
+            Config.SVNpath = svnPfad;
+            Config.SvnCommandTimeout = zeitlimit;
+            Config.DoPauseAfterApplicationStartup = pause;
+            Config.SaveSvnFolders(eintraege);
+        }
+    }
+
     /// <summary>Prüft ausschließlich eigene lokale Repositories mit zusätzlich überwachten Verzeichnis- und Datei-Externals.</summary>
     internal static async Task<int> RunAsync(string ausgabe, string svnVerzeichnis)
     {

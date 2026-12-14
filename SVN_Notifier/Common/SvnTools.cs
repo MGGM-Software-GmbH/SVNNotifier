@@ -171,12 +171,22 @@ namespace CHD.SVN_Notifier
         /// <summary>Startet das stille Update nach der getrennten, unterbrechbaren Revisionsprüfung.</summary>
         internal static bool BeginPreparedUpdateSilently(SvnItem folder)
         {
-            var vorgabe = GetExternalRevision(folder);
-            if (!vorgabe.Success) return false;
+            var argumente = PrepareSilentUpdateArguments(folder);
+            return argumente is not null && BeginPreparedUpdateSilently(folder, argumente);
+        }
+
+        /// <summary>Liest die External-Vorgabe unterbrechbar, bevor der UI-Thread über den tatsächlichen Start entscheidet.</summary>
+        internal static string[]? PrepareSilentUpdateArguments(SvnItem folder, CancellationToken cancellation = default)
+        {
+            var vorgabe = GetExternalRevision(folder, cancellation);
+            if (!vorgabe.Success) return null;
             var argumente = new[] { "update", "--non-interactive" };
             if (vorgabe.Revision is not null) argumente = argumente.Concat(new[] { "-r", vorgabe.Revision }).ToArray();
-            return StartTracked(folder, "update", argumente.Concat(new[] { "--", CommandLineTarget(folder.Path) }).ToArray(), true, true);
+            return argumente.Concat(new[] { "--", CommandLineTarget(folder.Path) }).ToArray();
         }
+
+        /// <summary>Startet die vorbereitete Befehlszeile nach der letzten UI-Prüfung ohne weitere SVN-Leseabfrage.</summary>
+        internal static bool BeginPreparedUpdateSilently(SvnItem folder, string[] argumente) => StartTracked(folder, "update", argumente, true, true);
 
         private static bool StartTracked(SvnItem folder, string action, string[] arguments, bool update, bool commandLine)
         {

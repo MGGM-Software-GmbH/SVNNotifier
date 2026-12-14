@@ -107,6 +107,8 @@ internal static class Program
                 }
                 if (args[0] == "status" && File.Exists(Path.Combine(target, "fail-status"))) return 7;
                 if (args[0] == "propget" && File.Exists(Path.Combine(target, "fail-propget"))) return 7;
+                if (args[0] == "info" && args.Contains("COMMITTED") && File.Exists(Path.Combine(target, "hold-auto-properties")))
+                    File.WriteAllText(Path.Combine(Path.GetDirectoryName(target)!, "hold-propget"), "");
             }
             if (args[0].StartsWith("/command:"))
             {
@@ -143,9 +145,16 @@ internal static class Program
             Directory.CreateDirectory(Path.Combine(root, "second"));
             Config.Init(Path.Combine(output, "fixture.ini"));
             Config.SVNpath = Config.TortoiseSVNpath = executable;
+            if (args.Contains("--external-preparation-only"))
+            {
+                await ExternalTests.PruefeVorbereitungAsync(output, Assert);
+                Console.WriteLine($"External-Vorbereitungsprüfungen: {checks} erfolgreich.");
+                return 0;
+            }
             if (args.Contains("--externals-only"))
             {
                 checks += await ExternalTests.RunAsync(output, args[Array.IndexOf(args, "--svn-directory") + 1]);
+                await ExternalTests.PruefeVorbereitungAsync(output, Assert);
                 Console.WriteLine($"External-Prüfungen: {checks} erfolgreich.");
                 return 0;
             }
@@ -189,6 +198,7 @@ internal static class Program
             await CheckApplicationUpdateStopAsync(root);
             await CheckEntryPointsAsync(root);
             await CheckLiteralTargetsAsync(root);
+            await ExternalTests.PruefeVorbereitungAsync(output, Assert);
             if (args.Length == 3 && args[1] == "--svn-directory")
             {
                 checks += await ExternalTests.RunAsync(output, args[2]);
