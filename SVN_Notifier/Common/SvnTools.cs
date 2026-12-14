@@ -306,8 +306,18 @@ namespace CHD.SVN_Notifier
             string ziel = Path.GetFullPath(folder.Path);
             string eigeneWurzel = WorkingCopyLease.FindRoots(folder.Path)[0];
             var externals = new System.Collections.Generic.Dictionary<string, SvnItem>(StringComparer.OrdinalIgnoreCase);
+            var externalWurzeln = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var externalContainer = new System.Collections.Generic.List<string>();
+            foreach (var markierung in dokument.Descendants("entry").Where(eintrag => (string?)eintrag.Element("wc-status")?.Attribute("item") == "external"))
+            {
+                string pfad = Path.GetFullPath(markierung.Attribute("path")?.Value ?? throw new FormatException("External-Pfad fehlt."));
+                if (File.Exists(Path.Combine(pfad, ".svn", "wc.db"))) externalWurzeln.Add(WorkingCopyLease.FindRoots(pfad)[0]);
+                else externalContainer.Add(Path.TrimEndingDirectorySeparator(pfad) + Path.DirectorySeparatorChar);
+            }
             foreach (var eintrag in dokument.Descendants("entry").ToArray())
             {
+                // Eine unabhängig ausgecheckte Arbeitskopie wird dadurch nicht zum External ihres umgebenden Verzeichnisses.
+                if ((string?)eintrag.Element("wc-status")?.Attribute("item") == "unversioned") continue;
                 string? pfad = eintrag.Attribute("path")?.Value;
                 if (pfad is null) continue;
                 pfad = Path.GetFullPath(pfad);
@@ -319,6 +329,8 @@ namespace CHD.SVN_Notifier
                 string wurzel = WorkingCopyLease.FindRoots(vorhanden)[0];
                 if (!string.Equals(wurzel, eigeneWurzel, StringComparison.OrdinalIgnoreCase))
                 {
+                    // SVN markiert bei mehrteiligen External-Zielen auch ein unversioniertes Zwischenverzeichnis als external.
+                    if (!externalWurzeln.Contains(wurzel) && !externalContainer.Any(container => pfad.StartsWith(container, StringComparison.OrdinalIgnoreCase))) continue;
                     externals.TryAdd(wurzel, new SvnItem(wurzel, PathType.Directory));
                     eintrag.Remove();
                 }

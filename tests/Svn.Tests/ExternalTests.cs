@@ -131,9 +131,11 @@ internal static class ExternalTests
             Pruefe(!SvnTools.TakeCompleted().Single().updateError && SvnTools.GetSvnFolderStatus(umgebunden) == SvnStatus.UpToDate,
                 "Die geänderte Revisionsvorgabe wird übernommen.");
             string eingebettet = Path.Combine(projekt, "NichtExternal");
-            await BefehlAsync(svn, "checkout", bibliothekUrl, eingebettet);
+            await BefehlAsync(svn, "checkout", "-r", "1", bibliothekUrl, eingebettet);
             Pruefe(SvnTools.GetRepositoryHeadRevision(new SvnItem(eingebettet, PathType.Directory)) == 3,
                 "Eine eingebettete unabhängige Arbeitskopie ohne External-Definition behält HEAD.");
+            Pruefe(SvnTools.GetSvnFolderStatus(haupt) == SvnStatus.UpToDate_Modified,
+                "Eine veraltete eingebettete Arbeitskopie ohne External-Definition löst kein Update des Hauptprojekts aus.");
             Config.SVNpath = Environment.ProcessPath!;
             foreach (string fehler in new[] { "fail-propget", "invalid-propget" })
             {
