@@ -1,5 +1,19 @@
 # Umsetzungsstand und Nachweise
 
+## Veröffentlichung 3.1.0.11
+
+Der Release-Commit ist `d74d4adbed37f51c63281c0b6a97853132ac8b1a`; `master` und der Tag `v3.1.0.11` enthalten diesen Stand im MGGM-Repository. Der [Hauptbranch-Lauf](https://github.com/MGGM-Software-GmbH/SVNNotifier/actions/runs/51295625204) besteht Windows x64, Windows x86 und den Linux-Sperrtest. Je Windows-Architektur bestehen 732 SVN-Prüfungen, 39 Updater-Regressionstests sowie GUI-, Startmodus-, Paketstart- und WinForms-Übergangsprüfungen. Der Linux-Auftrag besteht mit SVN 1.14.5 alle 103 Argument- und Prozessprüfungen. Die kompakten Nachweise liegen unter `artifacts/release-31011/main-ci.json` und `main-summary.log` desselben Ordners.
+
+Der [Tag-Lauf](https://github.com/MGGM-Software-GmbH/SVNNotifier/actions/runs/51299903809) besteht beide Windows-Produktjobs, den Linux-Sperrtest und den Veröffentlichungsjob. Er veröffentlicht [3.1.0.11](https://github.com/MGGM-Software-GmbH/SVNNotifier/releases/tag/v3.1.0.11) am 23.12.2026 um 10:02 UTC als neuestes stabiles Release. Auch hier bestehen je Architektur 732 SVN-Prüfungen und 39 Updater-Regressionstests; unter Linux bestehen mit SVN 1.14.5 alle 103 Sperrprüfungen. Nachweise: `artifacts/release-31011/tag-ci.json` und `tag-summary.log` desselben Ordners.
+
+Beide ohne Anmeldung öffentlich heruntergeladenen ZIP-Dateien stimmen mit `SHA256SUMS.txt` und den GitHub-Asset-Digests überein. ZIP-CRC und Inhalt sind geprüft; die Pakete enthalten ausschließlich EXE, README und Lizenz. Die Dokumentinhalte entsprechen dem Release-Commit; die Lizenz verwendet im Windows-Paket CRLF-Zeilenenden. PE-Architekturen sind x64 beziehungsweise x86, Datei- und Produktversion lauten jeweils `3.1.0.11`. Die öffentliche API bestätigt das neueste stabile Release und die Tag-Abfrage den Release-Commit. Die Ergebnisse stehen in `artifacts/release-31011/public-audit.json` und `public-versions.json` desselben Ordners.
+
+Ein zusätzlicher lokaler Windows-Lauf mit SVN 1.15.0 besteht alle 103 Sperrprüfungen mit Exit-Code 0, einschließlich der Gegenproben und des parallelen Schreibzugriffs bei noch laufendem Statusprozess. Der Test verwendet ausschließlich sein eigenes lokales Repository und getrennte Konfigurationsverzeichnisse. Testrepository, Arbeitskopie und Buildausgaben sind entfernt; `artifacts/release-31011/windows-locking.json` und `windows-locking.log` halten das Ergebnis fest. Die Windows-CI verwendet synthetische SVN-Prozesse und ersetzt diesen echten Prozessnachweis nicht.
+
+Die Bereinigung entfernt die selbst erzeugten Windows-Build- und Testbäume, beide Downloadpakete, die extrahierten EXE-Dateien und die umfangreichen CI-Rohlogs. Unter `artifacts/release-31011/` bleiben kompakte JSON-Ergebnisse und Logauszüge erhalten. `cleanup.json` erfasst die entfernten Ziele ohne Löschfehler und bestätigt unveränderte Prüfsummen aller zwölf erfassten Benutzerdateien. Benutzerkonfigurationen, Benutzer-Repositories und unabhängige Projektbestände bleiben erhalten.
+
+SVN 1.8.19 ist anhand seines Quellcodes berücksichtigt, aber nicht als Prozess ausgeführt. Eine Verursachung oder Behebung des ursprünglichen S10-I/O-Fehlers durch den Notifier ist nicht nachgewiesen; die Tests garantieren keine störungsfreien gemischten Windows-/Linux-Zugriffe über 9p/DrvFS. Bestehende offene manuelle Windows-Shell-, Sicht- und Systemnachweise bleiben offen.
+
 ## Veröffentlichung 3.1.0.10
 
 Die Kompatibilitätskorrektur für ältere SVN-Clients und der Hinweis bei sehr alten eingestellten Clients sind als [3.1.0.10](https://github.com/MGGM-Software-GmbH/SVNNotifier/releases/tag/v3.1.0.10) veröffentlicht. Die laufende Benutzerinstallation verwendete trotz installiertem TortoiseSVN 1.15 den separat konfigurierten SVN-Client 1.8.15. Dessen Aufruf mit `status -r 1348` scheitert nachweislich an der nicht unterstützten Option. Mit dem umgestellten Client 1.15 bestätigt der Benutzer beide Einträge als grün.
