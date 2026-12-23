@@ -2,6 +2,23 @@
 
 ## Verhalten der Anwendung
 
+### SQLite-Sperren bei Leseabfragen
+
+Der Notifier ergänzt für alle CLI-Leseabfragen im `SvnOperationRunner` unmittelbar vor `--` diese Prozessoptionen:
+
+```text
+--config-option config:working-copy:exclusive-locking=false
+--config-option config:working-copy:exclusive-locking-clients=
+```
+
+Das umfasst `status -u`, `info`, `propget svn:externals` und beide `diff`-Varianten für External-Revisionsvergleiche. Dieselbe Regel gilt für manuell ausgelöste Prüfungen und die Lesevorbereitung von Updates oder Protokolldialogen. Schreibende CLI-Aufträge und TortoiseSVN-Dialoge erhalten keine zusätzlichen Optionen. Das bestehende Kennzeichen `readOnly` steuert außerdem Zeitlimit und Prozessabbruch; es macht SVN weder zu einem technisch schreibgeschützten Datenbankclient noch verhindert es notwendige kurze SQLite-Sperren.
+
+Beide Optionen sind erforderlich: In [SVN 1.8.19](https://github.com/apache/subversion/blob/1.8.19/subversion/svn/svn.c#L2507-L2538) und [SVN 1.14.3](https://github.com/apache/subversion/blob/1.14.3/subversion/svn/svn.c#L2871-L2904) wird die Clientliste nach den Kommandozeilenoptionen ausgewertet. Enthält sie `svn`, aktiviert sie exklusive Sperren auch nach `exclusive-locking=false`. Eine leere Clientliste allein hebt dagegen ein gesetztes `exclusive-locking=true` nicht auf. Die [SVN-1.8-Releasehinweise](https://subversion.apache.org/docs/release-notes/1.8.html#exclusivelocking) beschreiben den Unterschied zum üblichen gemeinsam nutzbaren Sperrverhalten. Bereits der [SVN-1.7-Parser](https://github.com/apache/subversion/blob/1.7.14/subversion/svn/main.c#L250-L257) akzeptiert `--config-option` mit leerem Wert; eine Versionsabfrage oder eine Ausweichausführung ohne die Vorgaben wird nicht eingeführt. Arbeitskopien ohne zentrale `wc.db` bleiben durch die vorhandene Koordination ausgeschlossen.
+
+Die Optionen verändern ausschließlich die Konfiguration des gestarteten Prozesses. Globale SVN-Konfigurationen, das Journalverfahren und notwendige Dateisperren werden nicht dauerhaft verändert. Die tatsächlich wirksame Windows-Benutzerkonfiguration wurde in der Linux-Testsitzung nicht geprüft. Exklusives Sperrverhalten wird vorbeugend vermieden, ohne es als nachgewiesene Ursache des beobachteten Fehlers `sqlite[S10]: disk I/O error` mit fehlgeschlagenem Rollback zu behandeln. Kurze Lese- und Schreibsperren, konkurrierende externe Schreibvorgänge sowie Dateisystemfehler bleiben möglich; eine Garantie für SQLite über 9p/DrvFS lässt sich daraus nicht ableiten.
+
+### Arbeitskopiereservierung und Aktionen
+
 Automatische SVN-Updates benötigen eine aktivierte Checkbox in der Spalte **Auto-Update**. Neue Einträge und ältere INI-Einträge ohne gespeichertes Auto-Update-Feld beginnen ausgeschaltet. Bereits gespeicherte Werte bleiben erhalten. Ein gespeicherter eingeschalteter Wert bleibt deshalb auch nach einem Programmupdate eingeschaltet. Die Versionsprüfung der Anwendung ist eine getrennte Einstellung.
 
 Manuelles **Aktualisieren** bleibt bei ausgeschaltetem Auto-Update verfügbar und verändert die Checkbox nicht. TortoiseSVN erhält seine Schalter im Format `/path:"Wert"`, da sein eigener Befehlszeilenparser andere Anführungszeichen erwartet als der SVN-Kommandozeilenclient. Pfade mit Leerzeichen und abschließendem Verzeichnistrenner bleiben erhalten.
@@ -67,6 +84,18 @@ Die Reservierung schützt die vom Notifier gestarteten Vorgänge und liefert kei
 Die bestehende Logdatei neben der verwendeten INI-Datei enthält unter `SvnOperation` JSON-Ereignisse mit UTC-Zeit, Arbeitskopiewurzel, Aktion, Phase, Prozess-ID, Exit-Code und Grund. Phasen sind `reserve`, `begin`, `end`, `skip`, `recover`, `recovery-skip` und bei fehlgeschlagener Freigabe `release-error`. Vor einem tatsächlichen Start bleiben Prozess-ID und Exit-Code leer. Befehlszeilen, Umgebungsvariablen und SVN-Ausgaben werden nicht in diese Diagnose übernommen.
 
 ## Prüfungen
+
+`SharedLockingTests` prüft die Argumentposition vor `--`, unveränderte Zielpfade und Schreibargumente sowie die Trennung von TortoiseSVN. Die synthetischen SVN-Prozesse des vorhandenen Windows-Testtreibers prüfen zusätzlich die tatsächlich gestarteten Lese- und Updateargumente. Der separate Treiber verwendet dieselben Produktklassen ohne Windows-Desktop-Laufzeit und kann unter Linux ausgeführt werden:
+
+```bash
+dotnet run --project tests/Svn.Locking.Tests -c Release --artifacts-path /tmp/svnnotifier-lock-build -- /tmp/svnnotifier-lock-check /usr/bin
+```
+
+Das Testverzeichnis muss neu sein; Build- und Testverzeichnis anschließend entfernen. Unter Windows ist als zweites Argument das Verzeichnis mit `svn.exe` und `svnadmin.exe` anzugeben. Der vorhandene Windows-Testtreiber unterstützt dafür auch `<neues Testverzeichnis> --locking-only --svn-directory <SVN-Verzeichnis>`.
+
+Die echte Gegenprobe legt ein lokales Repository, eine Arbeitskopie mit 1200 Dateien und getrennte Konfigurationsverzeichnisse an. Für `exclusive-locking=true`, die Clientliste `other, svn` und ihre Kombination werden jeweils geerbte Einstellungen, jeder einzelne Override und beide Overrides geprüft. Ein echter `status -u --verbose --xml` bleibt durch seine angehaltene Ausgabe aktiv, während ein separater SVN-Prozess eine Eigenschaft schreibt. Exklusive Sperren müssen `database is locked` auslösen; mit beiden Overrides muss das Schreiben vor Ende des Statusprozesses gelingen. Nach dem Statusende werden fehlgeschlagene Schreibvorgänge wiederholt und die geschriebenen Werte nachgelesen. Der Test verändert keine SQLite-Datenbank direkt. `info`, `propget` und beide `diff`-Varianten werden ebenfalls mit den korrigierten Optionen ausgeführt. Die angehaltene Ausgabe verlängert ausschließlich das Testfenster; normale Notifier-Aufrufe lesen ihre Streams parallel.
+
+Unter Linux mit SVN 1.14.3 wurden am 23.12.2026 alle 103 Argument- und Prozessprüfungen erfolgreich ausgeführt. Der Windows-SVN-Testtreiber wurde mit Windows-Targeting ohne Compilerfehler gebaut. Der Linux-CI-Auftrag wiederholt die Sperrprüfungen und ist Voraussetzung für den Releaseauftrag. Die Tests ersetzen keinen Nachweis für gemischte Windows-/Linux-Zugriffe auf 9p/DrvFS oder für den ursprünglichen S10-Fehler.
 
 Die Windows-Konsole `tests/Svn.Tests` verwendet dieselben Produktklassen wie die Anwendung. Sie prüft Opt-in und INI-Erhalt, Unterordner und normalisierte Pfade, eingebettete Arbeitskopien, konkurrierende und verzögerte Starts, externe Belegung, Start- und Prozessfehler, volle Streams, Timeout, Abbruch, Programmende, Diagnosefehler und Freigabe. TortoiseSVN-Aufrufe werden zusätzlich mit Leerzeichen, Umlauten und abschließendem Verzeichnistrenner sowie mit ein- und ausgeschaltetem Auto-Update geprüft. Ein optionaler echter SVN-Lauf verwendet ausschließlich ein eigenes lokales Repository und isolierte Arbeitskopien:
 

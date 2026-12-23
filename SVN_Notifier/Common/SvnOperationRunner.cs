@@ -80,7 +80,7 @@ internal sealed class SvnOperationRunner
             try
             {
                 Log(root, action, "reserve", null, null, "");
-                var values = arguments.ToArray();
+                var values = PrepareArguments(arguments, readOnly, tortoiseSyntax);
                 var updateCancellation = applicationUpdateStop.Token;
                 var completion = Task.Run(() => ExecuteAsync(lease, action, executable, values, readOnly, timeoutSeconds, cancellation, captureOutput, tortoiseSyntax, updateCancellation));
                 active.RemoveWhere(task => task.IsCompleted);
@@ -93,6 +93,24 @@ internal sealed class SvnOperationRunner
                 throw;
             }
         }
+    }
+
+    /// <summary>Verhindert konfigurierte exklusive SQLite-Dauersperren bei CLI-Leseabfragen.</summary>
+    internal static string[] PrepareArguments(IEnumerable<string> arguments, bool readOnly, bool tortoiseSyntax = false)
+    {
+        var values = arguments.ToList();
+        if (readOnly && !tortoiseSyntax)
+        {
+            int separator = values.IndexOf("--");
+            // SVN wertet die Clientliste nach dem booleschen Schalter aus und kann ihn wieder aktivieren.
+            // Beide Overrides gelten nur für diesen Prozess; notwendige kurze SQLite-Sperren bleiben aktiv.
+            values.InsertRange(separator < 0 ? values.Count : separator, new[]
+            {
+                "--config-option", "config:working-copy:exclusive-locking=false",
+                "--config-option", "config:working-copy:exclusive-locking-clients="
+            });
+        }
+        return values.ToArray();
     }
 
     /// <summary>Bricht nur lesende Prüfungen ab. Schreibende Vorgänge behalten die Reservierung bis zum Ende.</summary>

@@ -92,6 +92,9 @@ internal static class Program
                 // Der SVN-Parser behandelt @ als Peg-Revision und führendes Minus als Option.
                 int separator = Array.IndexOf(args, "--");
                 if (separator != args.Length - 2 || !args[^1].EndsWith('@')) return 10;
+                if (args[0] != "update" && (separator < 4 || !args[(separator - 4)..separator].SequenceEqual(new[]
+                    { "--config-option", "config:working-copy:exclusive-locking=false", "--config-option", "config:working-copy:exclusive-locking-clients=" }))) return 13;
+                if (args[0] == "update" && args.Contains("--config-option")) return 14;
                 string target = args[^1][..^1];
                 if (!Path.IsPathFullyQualified(target) || !(Directory.Exists(target) || File.Exists(target))) return 11;
                 if (File.Exists(Path.Combine(target, "record-commands")))
@@ -138,6 +141,13 @@ internal static class Program
         {
             string output = Path.GetFullPath(args[0]);
             Directory.CreateDirectory(output);
+            SharedLockingTests.CheckArguments(Assert);
+            if (args.Contains("--locking-only"))
+            {
+                checks += await SharedLockingTests.RunRealAsync(output, args[Array.IndexOf(args, "--svn-directory") + 1]);
+                Console.WriteLine($"Sperrprüfungen: {checks} erfolgreich.");
+                return 0;
+            }
             string root = Path.Combine(output, "synthetic-wc");
             Directory.CreateDirectory(Path.Combine(root, ".svn"));
             File.WriteAllText(Path.Combine(root, ".svn", "wc.db"), "Synthetische Testmarkierung, keine SQLite-Datenbank.");
@@ -212,6 +222,7 @@ internal static class Program
             if (args.Length == 3 && args[1] == "--svn-directory")
             {
                 checks += await ExternalTests.RunAsync(output, args[2]);
+                checks += await SharedLockingTests.RunRealAsync(output, args[2]);
                 await CheckRealSvnAsync(output, args[2]);
             }
             await CheckApplicationInstallationAsync(root);

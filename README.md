@@ -4,7 +4,13 @@ Small and portable application which notifies you about other people's commits t
 
 ## Version 3.x (MGGM-Software GmbH)
 
-**SVN Notifier 3.1.0.10** wird von [MGGM-Software GmbH](https://github.com/MGGM-Software-GmbH) gepflegt und erweitert.
+**SVN Notifier 3.1.0.11** wird von [MGGM-Software GmbH](https://github.com/MGGM-Software-GmbH) gepflegt und erweitert.
+
+### Neu in v3.1.0.11
+
+- SVN-Leseabfragen übersteuern konfigurierte exklusive SQLite-Dauersperren mit `exclusive-locking=false` und einer leeren `exclusive-locking-clients`-Liste. Das gilt für Status, Revisionsabfragen, External-Eigenschaften und Revisionsvergleiche, auch bei manueller Auslösung und zur Update-Vorbereitung.
+- Die Vorgabe gilt ausschließlich im jeweiligen Leseprozess. Schreibende Updates, TortoiseSVN-Dialoge und globale SVN-Einstellungen behalten ihr Verhalten. Notwendige kurze SQLite-Sperren bleiben aktiv.
+- Isolierte Tests mit echten parallelen SVN-Prozessen prüfen beide Konfigurationsschalter und ihre Kombination. Die Änderung belegt keine Ursache oder Behebung des einmal beobachteten S10-I/O-Fehlers und garantiert keine störungsfreien Zugriffe über 9p/DrvFS. Einzelheiten stehen in [SVN-Koordination](docs/SVN-Koordination.md).
 
 ### Neu in v3.1.0.10
 
@@ -199,8 +205,8 @@ Die gewöhnlichen GUI-Prüfungen können über `Invoke-QuietWindows.vbs` und `In
 Für ein Release müssen `Version`, `AssemblyVersion`, `FileVersion` und `InformationalVersion` in `SVN_Notifier/SVN_Notifier.csproj` übereinstimmen. Die Release-Hinweise stehen in `.github/RELEASE_NOTES.md`. Nach dem Merge auf `master` und erfolgreichen Prüfungen löst ein Tag im Format `v3.1.0.6` die Veröffentlichung aus:
 
 ```powershell
-git tag v3.1.0.10
-git push mggm v3.1.0.10
+git tag v3.1.0.11
+git push mggm v3.1.0.11
 ```
 
 Der Release-Job läuft erst nach beiden erfolgreichen Windows-Builds, Startprüfungen, Updater-Tests, GUI-Prüfungen und den SVN-Koordinationsprüfungen unter Windows. Die GUI-Prüfungen öffnen die echten Dialoge auf Deutsch und Englisch mit 8,5, 12 und 24 Punkt. Sie prüfen Befehle, Repository-Schalter, Speichern und Verwerfen von Einstellungen, die Erreichbarkeit bei wenig Platz sowie Button- und Fensterhöhen. Gegenproben erkennen entfernte Befehle, nicht übernommene Optionen und übergroße Buttons. Alle Tests verwenden eigene Konfigurationsdateien und verändern keine Benutzer-Repositories.
